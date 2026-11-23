@@ -1,6 +1,9 @@
 spring:
   application:
     name: streaming
+  profiles:
+    active:
+    - dev
   servlet:
     multipart:
       max-file-size: 100MB

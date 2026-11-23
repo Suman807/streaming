@@ -1,0 +1,23 @@
+server:
+  port: 8081 # 8080 is taken by the local Oracle XE listener
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:streamingdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+    database-platform: org.hibernate.dialect.H2Dialect
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+jwt:
+  secret: dev-only-secret-key-change-me-0123456789abcdef # dev only, must be >= 32 chars

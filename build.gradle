@@ -37,6 +37,9 @@ dependencies {
 	//Supabase dependencies
 	runtimeOnly 'org.postgresql:postgresql'
 
+	//H2 dependencies (dev profile)
+	runtimeOnly 'com.h2database:h2'
+
 	//Cloudinary dependencies
 	implementation "com.cloudinary:cloudinary-http44:${cloudinaryVersion}"
 
