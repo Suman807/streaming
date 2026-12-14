@@ -1,0 +1,34 @@
+server:
+  port: 8081 # 8080 is taken by the local Oracle XE listener
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:streamingdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: ${DEV_DB_USERNAME}
+    password:
+    driver-class-name: org.h2.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+    database-platform: org.hibernate.dialect.H2Dialect
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+jwt:
+  secret: dev-only-secret-key-change-me-0123456789abcdef # dev only, must be >= 32 chars
+  issuer: ${JWT_ISSUER:api.stream-dev.com}
+  RefreshTokenCookieName: ${JWT_REFRESH_COOKIE_NAME:refreshToken}
+  CookieSecure: ${JWT_COOKIE_SECURE:true}
+  CookieHttpOnly: ${JWT_COOKIE_HTTP_ONLY:true}
+  CookieSameSite: ${JWT_COOKIE_SAME_SITE:lax}
+  CookieDomain: ${JWT_COOKIE_DOMAIN:localhost}
+
+cloudinary:
+  cloud_name: ${CLOUDINARY_CLOUD_NAME}
+  api_key: ${CLOUDINARY_API_KEY}
+  api_secret: ${CLOUDINARY_API_SECRET}

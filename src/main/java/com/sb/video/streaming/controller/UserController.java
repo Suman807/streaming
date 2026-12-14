@@ -1,39 +1,75 @@
 package com.sb.video.streaming.controller;
 
-import org.springframework.security.core.Authentication;
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ResponseBody;
-
 import com.sb.video.streaming.model.User;
-
+import com.sb.video.streaming.model.request.ChangePasswordRequest;
+import com.sb.video.streaming.model.request.ChangeUsernameRequest;
+import com.sb.video.streaming.model.request.CurrentPasswordRequest;
+import com.sb.video.streaming.services.CookieService;
+import com.sb.video.streaming.services.UserService;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
 
-@Controller
-@Tag(name = "User APIs", description = "APIs related to user dashboard and session info")
-public class UserController implements UserBaseController{
-    
-    @GetMapping("/dashboard")
-    public String dashboard(Model model, HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        model.addAttribute("username", user.getUsername());
-        return "dashboard"; // Thymeleaf view
+import java.util.UUID;
+
+@RestController
+@RequiredArgsConstructor
+@Tag(name = "User APIs", description = "Account and video management for the signed-in user")
+public class UserController implements UserBaseController {
+
+    private final UserService userService;
+    private final CookieService cookieService;
+
+    @DeleteMapping
+    public ResponseEntity<Void> deleteAccount(
+            @AuthenticationPrincipal(errorOnInvalidType = true) User user,
+            @Valid @RequestBody CurrentPasswordRequest request,
+            HttpServletResponse response) {
+        userService.deleteOwnAccount(user.getId(), request.currentPassword());
+        clearSession(response);
+        return ResponseEntity.noContent().build();
     }
 
-    // @GetMapping("/session-info")
-    // @ResponseBody
-    // public String sessionInfo(HttpSession session) {
-    //     User user = (User) session.getAttribute("user");
-    //     return "Session ID: " + session.getId() + " | User: " + user.getUsername();
-    // }
-
-    @GetMapping("/session-info")
-    @ResponseBody
-    public String sessionInfo(Authentication auth, HttpSession session) {
-        User user = (User) auth.getPrincipal();
-        return "Session ID: " + session.getId() + " | User: " + user.getUsername();
+    @DeleteMapping("/videos/{videoId}")
+    public ResponseEntity<Void> deleteVideo(
+            @AuthenticationPrincipal(errorOnInvalidType = true) User user,
+            @PathVariable UUID videoId) {
+        userService.deleteOwnVideo(user.getId(), videoId);
+        return ResponseEntity.noContent().build();
     }
 
+    @PatchMapping("/password")
+    public ResponseEntity<Void> changePassword(
+            @AuthenticationPrincipal(errorOnInvalidType = true) User user,
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletResponse response) {
+        userService.changePassword(user.getId(), request.currentPassword(), request.newPassword());
+        clearSession(response);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/username")
+    public ResponseEntity<Void> updateUsername(
+            @AuthenticationPrincipal(errorOnInvalidType = true) User user,
+            @Valid @RequestBody ChangeUsernameRequest request,
+            HttpServletResponse response) {
+        userService.updateUsername(user.getId(), request.username());
+        clearSession(response);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void clearSession(HttpServletResponse response) {
+        cookieService.clearRefreshCookie(response);
+        cookieService.addNoStoreHeaders(response);
+        SecurityContextHolder.clearContext();
+    }
 }

@@ -1,111 +1,70 @@
 package com.sb.video.streaming.filter;
 
 import java.io.IOException;
-import java.time.LocalDateTime;
-import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
-import org.springframework.stereotype.Component;
-import org.springframework.web.filter.OncePerRequestFilter;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sb.video.streaming.exception.JwtExceptionHandler;
 import com.sb.video.streaming.utils.JwtUtils;
-
-import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.security.SignatureException;
+import io.jsonwebtoken.security.WeakKeyException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
 
-@Slf4j
 @Component
+@RequiredArgsConstructor
 public class JwtFilter extends OncePerRequestFilter {
 
-    @Autowired
-    private UserDetailsService userDetailsService;
+    private static final String BEARER_PREFIX = "Bearer ";
 
-    @Autowired
-    private JwtUtils jwtUtils;
-
-    @Autowired
-    private JwtExceptionHandler jwtExceptionHandler;
+    private final UserDetailsService userDetailsService;
+    private final JwtUtils jwtUtils;
+    private final JwtExceptionHandler jwtExceptionHandler;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        try {
-            String authHeader = request.getHeader("Authorization");
-            String username = null;
-            String jwt = null;
-
-            if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                jwt = authHeader.substring("Bearer ".length());
-                username = jwtUtils.extractUsername(jwt);
-            }
-
-            if (username != null) {
-                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-                if (jwtUtils.validateToken(jwt)) {
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails,
-                            null, userDetails.getAuthorities());
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        String token = null;
+        if (header != null) token = header.startsWith(BEARER_PREFIX) ? header.substring(7).trim() : null;
+        if (token != null) {
+            try {
+                if (!jwtUtils.isAccessToken(token)) {
+                    filterChain.doFilter(request, response);
+                    return;
                 }
+
+                String username = jwtUtils.getUsername(token);
+                UserDetails user = userDetailsService.loadUserByUsername(username);
+                if (user.isEnabled()){
+                    var authentication = UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities());
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    var context = SecurityContextHolder.createEmptyContext();
+                    context.setAuthentication(authentication);
+                    SecurityContextHolder.setContext(context);
+                }
+
+            } catch (WeakKeyException exception) {
+                throw exception;
+            } catch (JwtException | UsernameNotFoundException | BadCredentialsException exception) {
+                SecurityContextHolder.clearContext();
+                jwtExceptionHandler.commence(request, response,
+                        new BadCredentialsException("Invalid bearer token", exception));
+                return;
             }
+        }
 
-            filterChain.doFilter(request, response);
-        } catch (ExpiredJwtException e) {
-            log.error("JWT token has expired: {}", e.getMessage());
-            writeResponse(response, jwtExceptionHandler.handleExpiredJwtException(e));
-            return; // Stop further processing
-        }catch(SignatureException e){
-            log.error("JWT token signature is invalid: {}", e.getMessage());
-            writeResponse(response, jwtExceptionHandler.handleSignatureException(e));
-            return; // Stop further processing
-        }
-        catch (JwtException e) {
-            log.error("JWT token is invalid: {}", e.getMessage());
-            writeResponse(response, jwtExceptionHandler.handleJwtException(e));
-            return; // Stop further processing
-        }
-        catch (Exception e) {
-            // Handle any other exceptions that may occur   
-            ResponseEntity<?> entity = ResponseEntity  
-                .status(500)  
-                .body(  
-                    Map.of(  
-                        "error", "INTERNAL_SERVER_ERROR",  
-                        "message", "An unexpected error occurred",  
-                        "timestamp", LocalDateTime.now()  
-                    )  
-                ); 
-            writeResponse(response, entity);
-            return; // Stop further processing
-        }
+        filterChain.doFilter(request, response);
     }
-
-    private void writeResponse(HttpServletResponse response,ResponseEntity<?> entity) throws IOException {
-        response.setStatus(
-            entity.getStatusCode().value()
-        );
-
-        response.setContentType("application/json");
-
-        new ObjectMapper()
-            .writeValue(
-                response.getWriter(),
-                entity.getBody()
-            );
-    }
-
 }

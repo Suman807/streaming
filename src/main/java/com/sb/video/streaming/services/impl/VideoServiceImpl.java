@@ -1,83 +1,80 @@
 package com.sb.video.streaming.services.impl;
 
+import com.sb.video.streaming.model.CloudinaryAsset;
+import com.sb.video.streaming.model.User;
 import com.sb.video.streaming.model.Video;
+import com.sb.video.streaming.model.response.CloudinaryResponse;
 import com.sb.video.streaming.repository.VideoRepository;
+import com.sb.video.streaming.services.CloudinaryAsyncService;
+import com.sb.video.streaming.services.CloudinaryService;
 import com.sb.video.streaming.services.VideoService;
 
-import jakarta.annotation.PostConstruct;
-
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
+import io.github.resilience4j.ratelimiter.RequestNotPermitted;
+import com.sb.video.streaming.exception.VideoUploadException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.UUID;
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class VideoServiceImpl implements VideoService {
 
-    // @Value("${files.video}")
-    // String DIR;
-
-    // @PostConstruct
-    // public void init(){
-    //     File file = new File(DIR);
-    //     if(!file.exists()){
-    //         file.mkdirs();
-    //         System.out.println("Created directory: " + DIR);
-    //     }else{
-    //         System.out.println("Directory already exists: " + DIR);
-    //     }
-    // }
-
-    @Autowired
-    private VideoRepository videoRepository;
-
-    @Autowired
-    private CloudinaryServiceImpl cloudinaryService;
+    private final VideoRepository videoRepository;
+    private final CloudinaryService cloudinaryService;
+    private final CloudinaryAsyncService cloudinaryAsyncService;
 
     @Override
     public Video save(Video video, MultipartFile file) {
-        //Original filename
-        try{
-            // String fileName = file.getOriginalFilename();
-            // String contentType = file.getContentType();
-            // InputStream inputStream = file.getInputStream();
+        video.setContentType(file.getContentType());
+        try {
+            CloudinaryResponse cloudinaryResponse = cloudinaryService.uploadVideo(file);
+            if (!StringUtils.hasText(cloudinaryResponse.secureUrl())
+                    || !StringUtils.hasText(cloudinaryResponse.publicId())
+                    || !StringUtils.hasText(cloudinaryResponse.assetId())){
+                throw new IllegalStateException("Cloudinary returned bad response");
+            }
+            video.setCloudinary(
+                    CloudinaryAsset.builder()
+                            .publicId(cloudinaryResponse.publicId())
+                            .assetId(cloudinaryResponse.assetId())
+                            .secureUrl(cloudinaryResponse.secureUrl())
+                            .build()
+            );
 
-            // //clean filepath
-            // String cleanFileName = StringUtils.cleanPath(fileName);
-            // String cleanFolder = StringUtils.cleanPath(DIR);
-
-            // Path path = Paths.get(cleanFolder,cleanFileName);
-
-            // System.out.println(path);
-
-            // // Files.copy(inputStream, path, StandardCopyOption.REPLACE_EXISTING);
-            // video.setContentType(contentType);
-            // video.setFilePath(path.toString());
-
-            String contentType = file.getContentType();
-            video.setContentType(contentType);
-            String videoUrl = cloudinaryService.uploadVideo(file);
-            video.setUrl(videoUrl);
-
-            return videoRepository.save(video);
-
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+        } catch (RequestNotPermitted ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("Cloudinary video upload failed", ex);
+            throw new VideoUploadException(ex);
         }
+
+        return videoRepository.save(video);
     }
 
     @Override
-    public Video get(String videoId) {
+    public Video get(UUID videoId) {
         return videoRepository.findById(videoId).orElse(null);
+    }
+
+    @Override
+    public List<Video> getByUser(User user) {
+        return videoRepository.findByUserId(user.getId());
+    }
+
+    @Override
+    public List<Video> getAllVideosbyUserId(UUID uuid) {
+        return videoRepository.findByUserId(uuid);
     }
 
     @Override
@@ -86,7 +83,63 @@ public class VideoServiceImpl implements VideoService {
     }
 
     @Override
-    public List<Video> getAll() {
+    public List<Video> getAllVideos() {
         return videoRepository.findAll();
     }
+
+    @Override
+    public void delete(UUID videoId) {
+        try {
+            videoRepository.deleteById(videoId);
+        }
+        catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Invalid video id");
+        }
+        catch (Exception ex) {
+            log.error("Video could not be deleted", ex);
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deleteOwnedVideo(UUID userId, UUID videoId) {
+        Video video = videoRepository.findById(videoId)
+                .orElseThrow(() -> new NoSuchElementException("Video not found"));
+        if (!video.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("Video does not belong to this user");
+        }
+
+        String publicId = video.getCloudinary() == null ? null : video.getCloudinary().getPublicId();
+        videoRepository.delete(video);
+        if (StringUtils.hasText(publicId)) {
+            scheduleCloudinaryDeletion(List.of(publicId));
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deleteByUser(UUID userId) {
+        //1. Fetch public IDs from the embedded Cloudinary columns before deletion
+        List<String> publicIds = videoRepository.findPublicIdsByUserId(userId);
+
+        // 2. Delete video rows first (avoids FK constraint errors)
+        //Bulk delete all video rows for this user
+        videoRepository.deleteByUserId(userId);
+
+        if (!publicIds.isEmpty()) {
+            scheduleCloudinaryDeletion(publicIds);
+        }
+
+    }
+
+    private void scheduleCloudinaryDeletion(List<String> publicIds) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                cloudinaryAsyncService.deleteVideosAsync(publicIds);
+            }
+        });
+    }
+
 }

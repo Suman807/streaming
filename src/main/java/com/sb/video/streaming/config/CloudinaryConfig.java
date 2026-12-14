@@ -24,11 +24,5 @@ public class CloudinaryConfig {
                         "api_key", apiKey,
                         "api_secret", apiSecret));
         return cloudinary;
-
-        // Map<String, String> config = new HashMap<>();
-        // config.put("cloud_name", cloudName);
-        // config.put("api_key", apiKey);
-        // config.put("api_secret", apiSecret);
-        // return new Cloudinary(config);
     }
 }
