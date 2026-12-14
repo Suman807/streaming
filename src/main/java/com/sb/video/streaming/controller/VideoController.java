@@ -1,9 +1,12 @@
 package com.sb.video.streaming.controller;
 
+import com.sb.video.streaming.model.User;
 import com.sb.video.streaming.model.Video;
 import com.sb.video.streaming.payload.CustomMessage;
 import com.sb.video.streaming.dto.VideoUploadDTO;
-import com.sb.video.streaming.services.impl.VideoServiceImpl;
+import com.sb.video.streaming.dto.VideoResponseDTO;
+import com.sb.video.streaming.services.UserService;
+import com.sb.video.streaming.services.VideoService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -12,17 +15,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 
@@ -30,10 +30,11 @@ import java.util.UUID;
 @RestController
 @CrossOrigin(origins = "${frontend.url}", allowCredentials = "true")
 @Tag(name = "Video APIs", description = "APIs related to video upload and retrieval")
+@RequiredArgsConstructor
 public class VideoController implements VideoBaseController{
 
-    @Autowired
-    private VideoServiceImpl videoService;
+    private final VideoService videoService;
+    private final UserService userService;
 
     @Operation(
         summary = "Get all videos",
@@ -44,12 +45,15 @@ public class VideoController implements VideoBaseController{
             @ApiResponse(responseCode = "200", description = "Successfully retrieved list of videos"),
             @ApiResponse(responseCode = "401", description = "Unauthorized - authentication credentials are missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden - insufficient permissions to access videos"),
+            @ApiResponse(responseCode = "429", description = "Local upload rate limit reached"),
+            @ApiResponse(responseCode = "502", description = "Cloudinary video upload failed"),
             @ApiResponse(responseCode = "500", description = "Internal server error - failed to retrieve videos from the system")
         }
     )
     @GetMapping
-    public ResponseEntity<?> getAllVideos(){
-        return ResponseEntity.status(HttpStatus.OK).body(videoService.getAll());
+    public ResponseEntity<?> getVideosOfUser(@AuthenticationPrincipal(errorOnInvalidType = true) User user){
+        return ResponseEntity.status(HttpStatus.OK).body(
+                videoService.getByUser(user).stream().map(VideoResponseDTO::from).toList());
     }
 
     @Operation(
@@ -62,6 +66,8 @@ public class VideoController implements VideoBaseController{
             @ApiResponse(responseCode = "400", description = "Bad request - missing or invalid file, title, or description parameters"),
             @ApiResponse(responseCode = "401", description = "Unauthorized - authentication credentials are missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden - insufficient permissions to upload videos"),
+            @ApiResponse(responseCode = "429", description = "Local upload rate limit reached"),
+            @ApiResponse(responseCode = "502", description = "Cloudinary video upload failed"),
             @ApiResponse(responseCode = "500", description = "Internal server error - video upload or storage process failed")
         }
     )
@@ -77,22 +83,23 @@ public class VideoController implements VideoBaseController{
         )
     )
     @PostMapping(consumes = "multipart/form-data")
-    public ResponseEntity<?> create(@Valid @ModelAttribute VideoUploadDTO videoUploadDTO){
+    public ResponseEntity<?> create(@Valid @ModelAttribute VideoUploadDTO videoUploadDTO,
+                                    @AuthenticationPrincipal(errorOnInvalidType = true) User user) {
 
-        Video video = new Video();
-        video.setTitle(videoUploadDTO.getTitle());
-        video.setDescription(videoUploadDTO.getDescription());
-        video.setVideoId(UUID.randomUUID().toString());
-        video.setUploadDate(java.time.LocalDate.now());
+        Video video = Video.builder()
+                .title(videoUploadDTO.getTitle())
+                .description(videoUploadDTO.getDescription())
+                .uploadDate(LocalDate.now())
+                .user(user)
+                .build();
 
         Video savedVideo = videoService.save(video, videoUploadDTO.getFile());
 
         if (savedVideo != null) {
             log.info("Video uploaded successfully: {}", savedVideo.getTitle());
-            return ResponseEntity.status(HttpStatus.OK).body(savedVideo);
-            
-        }
-        else {
+            return ResponseEntity.status(HttpStatus.OK).body(VideoResponseDTO.from(savedVideo));
+
+        } else {
             log.error("Video upload failed for title: {}", video.getTitle());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(CustomMessage.builder()
@@ -100,5 +107,12 @@ public class VideoController implements VideoBaseController{
                             .build());
         }
 
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteVideo(@PathVariable UUID id,
+                                            @AuthenticationPrincipal(errorOnInvalidType = true) User user) {
+        userService.deleteOwnVideo(user.getId(), id);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -10,35 +10,14 @@
         <rollingPolicy
                 class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
 
-            <fileNamePattern>
-
-                logs/access-%d{yyyy-MM-dd}.log
-
-            </fileNamePattern>
+            <fileNamePattern>logs/access-%d{yyyy-MM-dd}.log</fileNamePattern>
 
             <maxHistory>30</maxHistory>
 
         </rollingPolicy>
 
-        <encoder>
-
-            <pattern>
-
-                %h
-                %l
-                %u
-                %t
-                "%r"
-                %s
-                %b
-                %D ms
-
-                corrId=%reqHeader{X-Correlation-Id}
-
-                %n
-
-            </pattern>
-
+        <encoder class="ch.qos.logback.access.common.PatternLayoutEncoder">
+            <pattern>%h %l %u %t "%r" %s %b %D ms corrId=%responseHeader{X-Correlation-Id}%n</pattern>
         </encoder>
 
     </appender>

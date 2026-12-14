@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:./.env[.properties]
   application:
     name: streaming
   servlet:
@@ -8,7 +10,9 @@ spring:
 
 
   datasource:
-    url: jdbc:postgresql://aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres?user={}&password={}
+    url: jdbc:postgresql://aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
     
 
@@ -43,13 +47,20 @@ frontend:
   url: http://localhost:5174
 
 cloudinary:
-  cloud_name: dnuicjonu
-  api_key: 
-  api_secret: 
+  cloud_name: ${CLOUDINARY_CLOUD_NAME}
+  api_key: ${CLOUDINARY_API_KEY}
+  api_secret: ${CLOUDINARY_API_SECRET}
 
 jwt:
-  secret: 
-  expiration: 3600000 # 60 minutes in milliseconds  --> 1000ms * 60s * 60m
+  secret: ${JWT_SECRET}
+  issuer: ${JWT_ISSUER:api.stream.com}
+  AccessTokenExpiration: ${ACCESS_TOKEN_EXPIRATION:30000}
+  RefreshTokenExpiration: ${REFRESH_TOKEN_EXPIRATION:3600000} # 60 minutes in milliseconds  --> 1000ms * 60s * 60m
+  RefreshTokenCookieName: ${JWT_REFRESH_COOKIE_NAME:refreshToken}
+  CookieSecure: ${JWT_COOKIE_SECURE:true}
+  CookieHttpOnly: ${JWT_COOKIE_HTTP_ONLY:true}
+  CookieSameSite: ${JWT_COOKIE_SAME_SITE:lax}
+  CookieDomain: ${JWT_COOKIE_DOMAIN:.stream.com}
 
 
 resilience4j:
@@ -81,7 +92,7 @@ resilience4j:
         limit-refresh-period: 4s # Refill rate limiter tokens every 4 seconds
         limit-for-period: 10 # Allow max 10 calls to Cloudinary API per refresh
 
-    
+
 
       
       
