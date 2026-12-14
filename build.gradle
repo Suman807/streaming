@@ -1,10 +1,15 @@
 plugins {
 	id 'java'
+	id 'jacoco'
+	id 'com.github.spotbugs' version "${spotbugsPluginVersion}"
 	id 'org.springframework.boot' version "${springBootVersion}"
 	id 'io.spring.dependency-management' version "${springDependencyManagementVersion}"
 }
 
 group = 'com.sb.video'
+
+// Keep Logback Core and Classic aligned with the version used by Logback Access.
+ext['logback.version'] = logbackVersion
 
 java {
 	sourceCompatibility = JavaVersion.VERSION_21
@@ -37,6 +42,9 @@ dependencies {
 	//Supabase dependencies
 	runtimeOnly 'org.postgresql:postgresql'
 
+	//H2 dependencies (dev profile)
+	runtimeOnly 'com.h2database:h2'
+
 	//Cloudinary dependencies
 	implementation "com.cloudinary:cloudinary-http44:${cloudinaryVersion}"
 
@@ -48,17 +56,19 @@ dependencies {
  	runtimeOnly "io.jsonwebtoken:jjwt-impl:${jwtImplVersion}"
  	runtimeOnly "io.jsonwebtoken:jjwt-jackson:${jwtJacksonVersion}"
 
+	//model mapper
+	implementation "org.modelmapper:modelmapper:${modelMapperVersion}"
+
 	//resilience4j dependencies
 	implementation "io.github.resilience4j:resilience4j-spring-boot3:${resilience4jVersion}"
 
 	//logback dependencies
-	implementation "ch.qos.logback:logback-access:${logbackVersion}"
-	implementation "ch.qos.logback:logback-classic:${logbackVersion}"
-	implementation "ch.qos.logback:logback-core:${logbackVersion}"
+	implementation "dev.akkinoc.spring.boot:logback-access-spring-boot-starter:${logbackAccessStarterVersion}"
+	runtimeOnly "ch.qos.logback.access:logback-access-tomcat:${logbackAccessVersion}"
 	implementation 'net.logstash.logback:logstash-logback-encoder:7.4'
 
 	//Jackson dependencies
-	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+//	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
 
     //testImplementations
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
@@ -69,6 +79,30 @@ dependencies {
     testImplementation "com.oracle.database.jdbc:ojdbc8:${oracleJdbcVersion}"
 }
 
-tasks.named('test') {
+tasks.named('test', Test) {
 	useJUnitPlatform()
+	include '**/unit/**'
 }
+
+tasks.register('unitTest') {
+	group = 'verification'
+	description = 'Runs tests in src/test/java/com/sb/video/streaming/unit.'
+	dependsOn tasks.named('test')
+}
+
+tasks.register('integrationTest', Test) {
+	group = 'verification'
+	description = 'Runs integration tests after unit tests.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform()
+	include '**/integration/**', '**/StreamingApplicationTests.class'
+	dependsOn tasks.named('unitTest')
+}
+
+tasks.named('check') {
+	dependsOn tasks.named('integrationTest')
+}
+
+apply from: "$rootDir/gradle/jacoco.gradle"
+apply from: "$rootDir/gradle/spotbugs.gradle"

@@ -1,0 +1,64 @@
+import org.gradle.testing.jacoco.tasks.JacocoReport
+import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
+
+tasks.named('jacocoTestReport', JacocoReport) {
+    dependsOn tasks.named('test')
+    reports {
+        html.required = true
+        xml.required = true
+        xml.outputLocation = layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml')
+    }
+}
+
+tasks.register('jacocoIntegrationTestReport', JacocoReport) {
+    dependsOn tasks.named('integrationTest')
+    executionData tasks.named('integrationTest', Test).get()
+    sourceSets sourceSets.main
+    reports {
+        html.required = true
+        html.outputLocation = layout.buildDirectory.dir('reports/jacoco/integrationTest/html')
+        xml.required = true
+        xml.outputLocation = layout.buildDirectory.file('reports/jacoco/integrationTest/jacocoIntegrationTestReport.xml')
+    }
+}
+
+tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification) {
+    dependsOn tasks.named('jacocoTestReport')
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.85
+            }
+        }
+    }
+}
+
+tasks.register('jacocoIntegrationTestCoverageVerification', JacocoCoverageVerification) {
+    dependsOn tasks.named('jacocoIntegrationTestReport')
+    executionData tasks.named('integrationTest', Test).get()
+    sourceSets sourceSets.main
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+        }
+    }
+}
+
+tasks.named('test', Test) {
+    finalizedBy tasks.named('jacocoTestReport')
+}
+
+tasks.named('integrationTest', Test) {
+    finalizedBy tasks.named('jacocoIntegrationTestReport')
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('jacocoTestCoverageVerification'),
+            tasks.named('jacocoIntegrationTestCoverageVerification')
+}
