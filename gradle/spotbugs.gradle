@@ -1,0 +1,41 @@
+spotbugs {
+    def confidenceType = plugins.getPlugin('com.github.spotbugs').class.classLoader.loadClass('com.github.spotbugs.snom.Confidence')
+    reportLevel.set(Enum.valueOf(confidenceType, 'HIGH'))
+    ignoreFailures = false
+    runOnCheck = true
+}
+
+// Spring's dependency management downgrades this below the version required by SpotBugs/BCEL.
+configurations.spotbugs {
+    resolutionStrategy.eachDependency { details ->
+        if (details.requested.group == 'org.apache.commons' && details.requested.name == 'commons-lang3') {
+            details.useVersion '3.21.0'
+        }
+    }
+}
+
+tasks.named('spotbugsMain') {
+    reports {
+        html {
+            required = true
+            outputLocation = layout.buildDirectory.file('reports/spotbugs/main/spotbugs.html')
+        }
+        xml {
+            required = true
+            outputLocation = layout.buildDirectory.file('reports/spotbugs/main/spotbugs.xml')
+        }
+    }
+}
+
+tasks.named('spotbugsTest') {
+    reports {
+        html {
+            required = true
+            outputLocation = layout.buildDirectory.file('reports/spotbugs/test/spotbugs.html')
+        }
+        xml {
+            required = true
+            outputLocation = layout.buildDirectory.file('reports/spotbugs/test/spotbugs.xml')
+        }
+    }
+}

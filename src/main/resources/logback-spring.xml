@@ -37,6 +37,8 @@
                     <pattern>{"message":"%message"}</pattern>
                 </pattern>
 
+                <stackTrace/>
+
             </providers>
 
         </encoder>

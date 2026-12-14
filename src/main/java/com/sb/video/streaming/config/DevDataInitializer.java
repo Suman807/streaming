@@ -1,7 +1,5 @@
 package com.sb.video.streaming.config;
 
-import java.util.UUID;
-
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,8 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 @Profile("dev")
 public class DevDataInitializer {
 
-    private static final String TEST_USERNAME = "testuser";
-    private static final String TEST_PASSWORD = "Test@123";
+    private static final String TEST_USERNAME = "testuser@example.com";
+    private static final String TEST_PASSWORD = "Test@1234";
 
     @Bean
     public CommandLineRunner seedTestUser(UserRepository userRepository, BCryptPasswordEncoder passwordEncoder) {
@@ -32,7 +30,6 @@ public class DevDataInitializer {
                 return;
             }
             User user = new User();
-            user.setUser_id(UUID.randomUUID().toString());
             user.setUsername(TEST_USERNAME);
             user.setPassword(passwordEncoder.encode(TEST_PASSWORD));
             user.setRole(Role.USER);
