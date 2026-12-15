@@ -15,7 +15,6 @@ import java.util.UUID;
 public class UserDTO {
     private UUID id;
     private String username;
-    private String password;
 
     @Builder.Default
     private Role role = Role.USER;

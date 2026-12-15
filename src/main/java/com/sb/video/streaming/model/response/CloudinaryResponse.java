@@ -6,8 +6,7 @@ import lombok.Builder;
 public record CloudinaryResponse(
         String secureUrl,
         String publicId,
-        String assetId,
-        String status
+        String assetId
 ) {
 
 }

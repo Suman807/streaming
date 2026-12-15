@@ -40,6 +40,8 @@ class AuthenticationIntegrationTest extends IntegrationTestSupport {
         var adminLogin = login(admin);
 
         assertTrue(json(regularLogin).get("redirectTo").asText().endsWith("/user"));
+        assertTrue(json(regularLogin).get("refreshToken") == null);
+        assertTrue(json(regularLogin).get("user").get("password") == null);
         assertTrue(json(adminLogin).get("redirectTo").asText().endsWith("/admin"));
         assertTrue(regularLogin.getResponse().getHeader(HttpHeaders.SET_COOKIE).contains("refreshToken="));
         mvc.perform(get("/api/v1/videos")
@@ -74,7 +76,7 @@ class AuthenticationIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.redirectTo").doesNotExist())
                 .andReturn();
         assertTrue(refreshTokens.findByJti(oldJti).orElseThrow().isRevoked());
-        assertFalse(refreshTokens.findByJti(jwtUtils.getJti(json(rotated).get("refreshToken").asText()))
+        assertFalse(refreshTokens.findByJti(jwtUtils.getJti(refreshCookie(rotated).getValue()))
                 .orElseThrow().isRevoked());
         mvc.perform(post("/refresh").cookie(originalCookie)).andExpect(status().isUnauthorized());
         mvc.perform(post("/refresh")).andExpect(status().isUnauthorized());

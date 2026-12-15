@@ -77,7 +77,7 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist(HttpHeaders.LOCATION))
                 .andExpect(jsonPath("$.accessToken").value("access-token"))
-                .andExpect(jsonPath("$.refreshToken").value("refresh-token"))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
                 .andExpect(jsonPath("$.redirectTo").value("http://localhost:5174/user"))
                 .andExpect(jsonPath("$.user.username").value("user@example.com"));
 

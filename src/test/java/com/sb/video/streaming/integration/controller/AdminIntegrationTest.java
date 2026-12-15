@@ -29,12 +29,13 @@ class AdminIntegrationTest extends IntegrationTestSupport {
         String access = accessToken(admin);
 
         mvc.perform(get("/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].password").doesNotExist());
         mvc.perform(get("/admin").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].user").doesNotExist());
-        mvc.perform(get("/admin/users/videos").header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
-                        .contentType(MediaType.TEXT_PLAIN).content(owner.getId().toString()))
+        mvc.perform(get("/admin/users/{userId}/videos", owner.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(owned.getId().toString()))
@@ -66,8 +67,8 @@ class AdminIntegrationTest extends IntegrationTestSupport {
         Video retained = createVideo(other, "retained-public-id");
         String access = accessToken(admin);
 
-        mvc.perform(delete("/admin/delete/videos").header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
-                        .contentType(MediaType.TEXT_PLAIN).content(owner.getId().toString()))
+        mvc.perform(delete("/admin/users/{userId}/videos", owner.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
                 .andExpect(status().isOk());
         assertFalse(videos.existsById(deleted.getId()));
         assertTrue(videos.existsById(retained.getId()));
@@ -75,14 +76,39 @@ class AdminIntegrationTest extends IntegrationTestSupport {
 
         Video another = createVideo(owner, "another-public-id");
         var ownerLogin = login(owner);
-        mvc.perform(delete("/admin/delete/user").header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
-                        .contentType(MediaType.TEXT_PLAIN).content(owner.getId().toString()))
+        mvc.perform(delete("/admin/users/{userId}", owner.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
                 .andExpect(status().isOk());
         assertFalse(users.existsById(owner.getId()));
         assertFalse(videos.existsById(another.getId()));
         assertTrue(refreshTokens.findByJti(jwtUtils.getJti(refreshCookie(ownerLogin).getValue())).isEmpty());
         assertTrue(users.existsById(other.getId()));
         assertTrue(videos.existsById(retained.getId()));
+    }
+
+    @Test
+    void adminCanDeleteOneVideoWithoutRemovingOtherUploads() throws Exception {
+        User admin = createUser(Role.ADMIN);
+        User owner = createUser(Role.USER);
+        Video target = createVideo(owner, "target-public-id");
+        Video retained = createVideo(owner, "retained-public-id");
+
+        mvc.perform(delete("/admin/videos/{videoId}", target.getId()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/admin/videos/{videoId}", target.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(owner)))
+                .andExpect(status().isForbidden());
+        assertTrue(videos.existsById(target.getId()));
+
+        String access = accessToken(admin);
+        mvc.perform(delete("/admin/videos/{videoId}", target.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+                .andExpect(status().isNoContent());
+        assertFalse(videos.existsById(target.getId()));
+        assertTrue(videos.existsById(retained.getId()));
+        mvc.perform(delete("/admin/videos/{videoId}", target.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+                .andExpect(status().isNotFound());
     }
 
     @Test

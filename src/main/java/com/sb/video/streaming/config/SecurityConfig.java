@@ -4,6 +4,7 @@ import com.sb.video.streaming.exception.JwtExceptionHandler;
 import com.sb.video.streaming.filter.AccessLogFilter;
 import com.sb.video.streaming.filter.JwtFilter;
 import com.sb.video.streaming.model.User;
+import jakarta.servlet.DispatcherType;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -45,6 +46,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtExceptionHandler jwtExceptionHandler) throws Exception{
         http.csrf(AbstractHttpConfigurer::disable).cors(Customizer.withDefaults())
             .authorizeHttpRequests(auth -> auth
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     .requestMatchers("/health/**").permitAll()
                     .requestMatchers("/info").permitAll()
                     .requestMatchers("/actuator/**").permitAll()
@@ -55,7 +57,9 @@ public class SecurityConfig {
                     .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                     .anyRequest().authenticated()
             )
-            .exceptionHandling(errors -> errors.authenticationEntryPoint(jwtExceptionHandler))
+            .exceptionHandling(errors -> errors.authenticationEntryPoint(jwtExceptionHandler)
+                    .accessDeniedHandler((request, response, exception) ->
+                            response.sendError(403)))
             .formLogin(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)

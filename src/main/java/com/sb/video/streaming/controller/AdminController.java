@@ -3,6 +3,7 @@ package com.sb.video.streaming.controller;
 import com.sb.video.streaming.services.UserService;
 import com.sb.video.streaming.services.VideoService;
 import com.sb.video.streaming.dto.VideoResponseDTO;
+import com.sb.video.streaming.dto.UserDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -55,7 +56,9 @@ public class AdminController {
     )
     @GetMapping("/users")
     public ResponseEntity<?> getAllUsers(){
-        return ResponseEntity.status(HttpStatus.OK).body(userService.getAllUsers());
+        return ResponseEntity.status(HttpStatus.OK).body(userService.getAllUsers().stream()
+                .map(user -> UserDTO.builder().id(user.getId()).username(user.getUsername())
+                        .role(user.getRole()).build()).toList());
     }
 
     @Operation(
@@ -108,5 +111,29 @@ public class AdminController {
     public ResponseEntity<?> deleteUserByUserId(@RequestBody String userId) {
         userService.deleteUser(UUID.fromString(userId));
         return ResponseEntity.status(HttpStatus.OK).body("Successfully deleted user");
+    }
+    @GetMapping("/users/{userId}/videos")
+    public ResponseEntity<?> getVideosForUser(@PathVariable UUID userId) {
+        return ResponseEntity.ok(videoService.getAllVideosbyUserId(userId)
+                .stream().map(VideoResponseDTO::from).toList());
+    }
+
+    @Operation(summary = "Delete a video by ID")
+    @DeleteMapping("/videos/{videoId}")
+    public ResponseEntity<Void> deleteVideo(@PathVariable UUID videoId) {
+        videoService.delete(videoId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/users/{userId}/videos")
+    public ResponseEntity<?> deleteVideosForUser(@PathVariable UUID userId) {
+        videoService.deleteByUser(userId);
+        return ResponseEntity.ok("Successfully deleted videos");
+    }
+
+    @DeleteMapping("/users/{userId}")
+    public ResponseEntity<?> deleteUser(@PathVariable UUID userId) {
+        userService.deleteUser(userId);
+        return ResponseEntity.ok("Successfully deleted user");
     }
 }

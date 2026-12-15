@@ -82,7 +82,11 @@ abstract class IntegrationTestSupport {
     }
 
     Cookie refreshCookie(MvcResult login) throws Exception {
-        return new Cookie("refreshToken", json(login).get("refreshToken").asText());
+        String setCookie = login.getResponse().getHeader("Set-Cookie");
+        if (setCookie == null || !setCookie.startsWith("refreshToken=")) {
+            throw new AssertionError("Refresh cookie missing from response");
+        }
+        return new Cookie("refreshToken", setCookie.split(";", 2)[0].split("=", 2)[1]);
     }
 
     JsonNode json(MvcResult result) throws Exception {

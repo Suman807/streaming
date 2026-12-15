@@ -23,6 +23,8 @@ public class DevDataInitializer {
     private static final String TEST_USERNAME = "testuser@example.com";
     private static final String TEST_PASSWORD = "Test@1234";
 
+    private static final String TEST_ADMIN_USERNAME = "testadmin@example.com";
+
     @Bean
     public CommandLineRunner seedTestUser(UserRepository userRepository, BCryptPasswordEncoder passwordEncoder) {
         return args -> {
@@ -34,6 +36,14 @@ public class DevDataInitializer {
             user.setPassword(passwordEncoder.encode(TEST_PASSWORD));
             user.setRole(Role.USER);
             userRepository.save(user);
+
+            User adminUser = User.builder()
+                    .username(TEST_ADMIN_USERNAME)
+                    .password(passwordEncoder.encode(TEST_PASSWORD))
+                    .role(Role.ADMIN)
+                    .build();
+
+            userRepository.save(adminUser);
             log.info("Dev test user created: {}", TEST_USERNAME);
         };
     }

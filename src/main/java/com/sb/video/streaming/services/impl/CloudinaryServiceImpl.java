@@ -6,6 +6,7 @@ import java.util.Map;
 import com.cloudinary.utils.ObjectUtils;
 import com.sb.video.streaming.model.response.CloudinaryResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import com.cloudinary.Cloudinary;
@@ -14,8 +15,8 @@ import com.sb.video.streaming.services.CloudinaryService;
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
-import io.github.resilience4j.retry.annotation.Retry;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CloudinaryServiceImpl implements CloudinaryService {
@@ -23,7 +24,6 @@ public class CloudinaryServiceImpl implements CloudinaryService {
     private final Cloudinary cloudinary;
 
     @CircuitBreaker(name = "cloudinaryCB")
-    @Retry(name = "cloudinaryRetry")
     @Bulkhead(name = "cloudinaryBulkhead")
     @RateLimiter(name = "cloudinaryRateLimiter")
     @Override
@@ -40,7 +40,6 @@ public class CloudinaryServiceImpl implements CloudinaryService {
                     .secureUrl(uploadResult.get("secure_url").toString())
                     .publicId(uploadResult.get("public_id").toString())
                     .assetId(uploadResult.get("asset_id").toString())
-                    .status(uploadResult.get("status").toString())
                     .build();
         }
         catch (IOException ex) {

@@ -88,17 +88,10 @@ public class VideoServiceImpl implements VideoService {
     }
 
     @Override
+    @Transactional
     public void delete(UUID videoId) {
-        try {
-            videoRepository.deleteById(videoId);
-        }
-        catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Invalid video id");
-        }
-        catch (Exception ex) {
-            log.error("Video could not be deleted", ex);
-            throw ex;
-        }
+        deleteVideo(videoRepository.findById(videoId)
+                .orElseThrow(() -> new NoSuchElementException("Video not found")));
     }
 
     @Override
@@ -110,6 +103,10 @@ public class VideoServiceImpl implements VideoService {
             throw new AccessDeniedException("Video does not belong to this user");
         }
 
+        deleteVideo(video);
+    }
+
+    private void deleteVideo(Video video) {
         String publicId = video.getCloudinary() == null ? null : video.getCloudinary().getPublicId();
         videoRepository.delete(video);
         if (StringUtils.hasText(publicId)) {
