@@ -37,17 +37,14 @@ public class VideoController implements VideoBaseController{
     private final UserService userService;
 
     @Operation(
-        summary = "Get all videos",
-        description = "Retrieve a list of all uploaded videos with their metadata (title, description, upload date)."
+        summary = "Get own videos",
+        description = "Retrieve the signed-in user's uploaded videos and their metadata."
     )
     @ApiResponses(
         value = {
-            @ApiResponse(responseCode = "200", description = "Successfully retrieved list of videos"),
+            @ApiResponse(responseCode = "200", description = "Successfully retrieved the user's videos"),
             @ApiResponse(responseCode = "401", description = "Unauthorized - authentication credentials are missing or invalid"),
-            @ApiResponse(responseCode = "403", description = "Forbidden - insufficient permissions to access videos"),
-            @ApiResponse(responseCode = "429", description = "Local upload rate limit reached"),
-            @ApiResponse(responseCode = "502", description = "Cloudinary video upload failed"),
-            @ApiResponse(responseCode = "500", description = "Internal server error - failed to retrieve videos from the system")
+            @ApiResponse(responseCode = "500", description = "Failed to retrieve the user's videos")
         }
     )
     @GetMapping
@@ -65,7 +62,6 @@ public class VideoController implements VideoBaseController{
             @ApiResponse(responseCode = "200", description = "Video uploaded and saved successfully"),
             @ApiResponse(responseCode = "400", description = "Bad request - missing or invalid file, title, or description parameters"),
             @ApiResponse(responseCode = "401", description = "Unauthorized - authentication credentials are missing or invalid"),
-            @ApiResponse(responseCode = "403", description = "Forbidden - insufficient permissions to upload videos"),
             @ApiResponse(responseCode = "429", description = "Local upload rate limit reached"),
             @ApiResponse(responseCode = "502", description = "Cloudinary video upload failed"),
             @ApiResponse(responseCode = "500", description = "Internal server error - video upload or storage process failed")
@@ -109,6 +105,18 @@ public class VideoController implements VideoBaseController{
 
     }
 
+    @Operation(
+        summary = "Delete own video",
+        description = "Delete a video owned by the signed-in user."
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "204", description = "Video deleted successfully"),
+        @ApiResponse(responseCode = "400", description = "Invalid video ID"),
+        @ApiResponse(responseCode = "401", description = "Authentication credentials are missing or invalid"),
+        @ApiResponse(responseCode = "403", description = "Video is not owned by the user"),
+        @ApiResponse(responseCode = "404", description = "Video not found"),
+        @ApiResponse(responseCode = "500", description = "Failed to delete the video")
+    })
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteVideo(@PathVariable UUID id,
                                             @AuthenticationPrincipal(errorOnInvalidType = true) User user) {

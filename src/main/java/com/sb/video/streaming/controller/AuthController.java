@@ -22,6 +22,9 @@ import com.sb.video.streaming.dto.UserLoginDTO;
 import com.sb.video.streaming.services.UserService;
 import com.sb.video.streaming.utils.JwtUtils;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +46,15 @@ public class AuthController {
     private final ModelMapper modelMapper;
     private final RoleDashboardRedirectResolver roleDashboardRedirectResolver;
 
+    @Operation(
+            summary = "Log in",
+            description = "Authenticate with a username and password, return an access token, and set a refresh token cookie."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Logged in successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid login request data"),
+            @ApiResponse(responseCode = "401", description = "Invalid username or password")
+    })
     @CrossOrigin(origins = "${frontend.url}", allowCredentials = "true")
     @PostMapping( "/login")
     public ResponseEntity<?> login(@Valid @RequestBody UserLoginDTO user, HttpServletResponse  response) {
@@ -73,6 +85,15 @@ public class AuthController {
         
     }
 
+    @Operation(
+            summary = "Log out",
+            description = "Revoke the refresh token from the request cookie when present and clear the cookie."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Logged out successfully"),
+            @ApiResponse(responseCode = "401", description = "Authentication credentials are missing or invalid"),
+            @ApiResponse(responseCode = "500", description = "Failed to log out")
+    })
     @PostMapping("/logout")
     public ResponseEntity<?> logout(HttpServletRequest request, HttpServletResponse response) {
         //getting from cookie
