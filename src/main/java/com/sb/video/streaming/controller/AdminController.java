@@ -1,5 +1,6 @@
 package com.sb.video.streaming.controller;
 
+import com.sb.video.streaming.model.User;
 import com.sb.video.streaming.services.UserService;
 import com.sb.video.streaming.services.VideoService;
 import com.sb.video.streaming.dto.VideoResponseDTO;
@@ -11,8 +12,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Objects;
 import java.util.UUID;
 
 @RestController
@@ -55,8 +58,9 @@ public class AdminController {
             }
     )
     @GetMapping("/users")
-    public ResponseEntity<?> getAllUsers(){
+    public ResponseEntity<?> getAllUsers(@AuthenticationPrincipal(errorOnInvalidType = true) User admin){
         return ResponseEntity.status(HttpStatus.OK).body(userService.getAllUsers().stream()
+                .filter(user -> !Objects.equals(user.getId(), admin.getId()))
                 .map(user -> UserDTO.builder().id(user.getId()).username(user.getUsername())
                         .role(user.getRole()).build()).toList());
     }
