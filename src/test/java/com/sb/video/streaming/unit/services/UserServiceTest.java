@@ -26,7 +26,7 @@ import com.sb.video.streaming.dto.RegisterUserDTO;
 import com.sb.video.streaming.exception.ResourceAlreadyExistsException;
 import com.sb.video.streaming.repository.RefreshTokenRepository;
 import com.sb.video.streaming.repository.UserRepository;
-import com.sb.video.streaming.services.UserService;
+import com.sb.video.streaming.services.impl.UserServiceImpl;
 import com.sb.video.streaming.services.VideoService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
@@ -45,7 +45,7 @@ public class UserServiceTest {
     private RefreshTokenRepository refreshTokenRepository;
 
     @InjectMocks
-    private UserService userService;
+    private UserServiceImpl userService;
 
     @BeforeEach
     void setUp(){

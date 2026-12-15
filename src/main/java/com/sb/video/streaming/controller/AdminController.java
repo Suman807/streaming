@@ -31,6 +31,7 @@ public class AdminController {
             value = {
                     @ApiResponse(responseCode = "200", description = "Successfully retrieved list of videos"),
                     @ApiResponse(responseCode = "401", description = "Unauthorized - authentication credentials are missing or invalid"),
+                    @ApiResponse(responseCode = "403", description = "Administrator access is required"),
                     @ApiResponse(responseCode = "500", description = "Internal server error - failed to retrieve videos")
             }
     )
@@ -48,6 +49,7 @@ public class AdminController {
             value = {
                     @ApiResponse(responseCode = "200", description = "Successfully retrieved list of users"),
                     @ApiResponse(responseCode = "401", description = "Unauthorized - authentication credentials are missing or invalid"),
+                    @ApiResponse(responseCode = "403", description = "Administrator access is required"),
                     @ApiResponse(responseCode = "500", description = "Internal server error - failed to retrieve users")
             }
     )
@@ -56,20 +58,54 @@ public class AdminController {
         return ResponseEntity.status(HttpStatus.OK).body(userService.getAllUsers());
     }
 
+    @Operation(
+            summary = "Get videos by user ID",
+            description = "Retrieve all videos uploaded by the user identified by the UUID in the request body."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successfully retrieved the user's videos"),
+            @ApiResponse(responseCode = "400", description = "Invalid user ID"),
+            @ApiResponse(responseCode = "401", description = "Authentication credentials are missing or invalid"),
+            @ApiResponse(responseCode = "403", description = "Administrator access is required"),
+            @ApiResponse(responseCode = "500", description = "Failed to retrieve the user's videos")
+    })
     @GetMapping("/users/videos")
     public ResponseEntity<?> getAllVideosByUserId(@RequestBody String userId){
         return ResponseEntity.status(HttpStatus.OK).body(videoService.getAllVideosbyUserId(UUID.fromString(userId))
                 .stream().map(VideoResponseDTO::from).toList());
     }
 
+    @Operation(
+            summary = "Delete all videos by user ID",
+            description = "Delete all videos uploaded by the user identified by the UUID in the request body."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successfully deleted the user's videos"),
+            @ApiResponse(responseCode = "400", description = "Invalid user ID"),
+            @ApiResponse(responseCode = "401", description = "Authentication credentials are missing or invalid"),
+            @ApiResponse(responseCode = "403", description = "Administrator access is required"),
+            @ApiResponse(responseCode = "500", description = "Failed to delete the user's videos")
+    })
     @DeleteMapping("/delete/videos")
     public ResponseEntity<?> deleteAllVideosByUser(@RequestBody String userId) {
         videoService.deleteByUser(UUID.fromString(userId));
         return ResponseEntity.status(HttpStatus.OK).body("Successfully deleted videos");
     }
 
+    @Operation(
+            summary = "Delete a user by ID",
+            description = "Delete the user identified by the UUID in the request body, including their videos and refresh tokens."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successfully deleted the user"),
+            @ApiResponse(responseCode = "400", description = "Invalid user ID"),
+            @ApiResponse(responseCode = "401", description = "Authentication credentials are missing or invalid"),
+            @ApiResponse(responseCode = "403", description = "Administrator access is required"),
+            @ApiResponse(responseCode = "404", description = "User not found"),
+            @ApiResponse(responseCode = "500", description = "Failed to delete the user")
+    })
     @DeleteMapping("/delete/user")
-    public ResponseEntity<?> deleteUserByUser(@RequestBody String userId) {
+    public ResponseEntity<?> deleteUserByUserId(@RequestBody String userId) {
         userService.deleteUser(UUID.fromString(userId));
         return ResponseEntity.status(HttpStatus.OK).body("Successfully deleted user");
     }

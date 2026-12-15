@@ -10,6 +10,7 @@ import com.sb.video.streaming.services.CloudinaryAsyncService;
 import com.sb.video.streaming.services.CloudinaryService;
 import com.sb.video.streaming.services.UserService;
 import com.sb.video.streaming.services.impl.VideoServiceImpl;
+import com.sb.video.streaming.services.impl.UserServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -29,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@Import({UserService.class, VideoServiceImpl.class, UserServiceStateIntegrationTest.PasswordConfig.class})
+@Import({UserServiceImpl.class, VideoServiceImpl.class, UserServiceStateIntegrationTest.PasswordConfig.class})
 class UserServiceStateIntegrationTest {
 
     @TestConfiguration

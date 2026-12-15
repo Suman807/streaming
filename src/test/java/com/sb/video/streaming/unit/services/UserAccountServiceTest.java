@@ -10,6 +10,7 @@ import com.sb.video.streaming.repository.RefreshTokenRepository;
 import com.sb.video.streaming.repository.UserRepository;
 import com.sb.video.streaming.repository.VideoRepository;
 import com.sb.video.streaming.services.impl.VideoServiceImpl;
+import com.sb.video.streaming.services.impl.UserServiceImpl;
 import com.sb.video.streaming.services.UserService;
 import com.sb.video.streaming.services.CloudinaryService;
 import com.sb.video.streaming.services.CloudinaryAsyncService;
@@ -38,7 +39,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@Import({UserService.class, VideoServiceImpl.class, UserAccountServiceTest.PasswordConfig.class})
+@Import({UserServiceImpl.class, VideoServiceImpl.class, UserAccountServiceTest.PasswordConfig.class})
 class UserAccountServiceTest {
 
     @TestConfiguration
