@@ -3,6 +3,7 @@ package com.sb.video.streaming.exception;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import com.sb.video.streaming.pagination.InvalidPageRequestException;
 import com.sb.video.streaming.payload.CustomMessage;
 import io.jsonwebtoken.JwtException;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
@@ -53,6 +54,12 @@ public class GlobalExceptionHandler {
                         .success(false)
                         .build()
         );
+    }
+
+    @ExceptionHandler(InvalidPageRequestException.class)
+    public ResponseEntity<CustomMessage> handleInvalidPageRequest(InvalidPageRequestException ex) {
+        return ResponseEntity.badRequest()
+                .body(CustomMessage.builder().message(ex.getMessage()).success(false).build());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

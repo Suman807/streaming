@@ -29,7 +29,7 @@ class AdminIntegrationTest extends IntegrationTestSupport {
         String access = accessToken(admin);
 
         mvc.perform(get("/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].password").doesNotExist());
         mvc.perform(get("/admin").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))

@@ -1,6 +1,8 @@
 package com.sb.video.streaming.services;
 
 import com.sb.video.streaming.dto.RegisterUserDTO;
+import com.sb.video.streaming.dto.UserPage;
+import com.sb.video.streaming.pagination.CursorPageRequest;
 import com.sb.video.streaming.model.User;
 
 import java.util.List;
@@ -13,6 +15,7 @@ public interface UserService {
     User getUserById(UUID id);
 
     List<User> getAllUsers();
+    UserPage getUserPage(CursorPageRequest page);
 
     void deleteUser(UUID id);
 

@@ -44,7 +44,7 @@ files:
   video: videos/
 
 frontend:
-  url: http://localhost:5174
+  url: https://localhost:5174
 
 cloudinary:
   cloud_name: ${CLOUDINARY_CLOUD_NAME}

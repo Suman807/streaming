@@ -6,6 +6,7 @@ import com.sb.video.streaming.model.User;
 import com.sb.video.streaming.model.request.RefreshTokenRequest;
 import com.sb.video.streaming.model.response.TokenResponse;
 import com.sb.video.streaming.repository.RefreshTokenRepository;
+import com.sb.video.streaming.services.RefreshTokenAsyncService;
 import com.sb.video.streaming.services.RefreshTokenService;
 import com.sb.video.streaming.utils.JwtUtils;
 import io.jsonwebtoken.Claims;
@@ -33,6 +34,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     private final JwtUtils jwtUtils;
     private final CookieServiceImpl cookieService;
     private final ModelMapper modelMapper;
+    private final RefreshTokenAsyncService refreshTokenAsyncService;
 
     @Override
     public String createAndSaveRefreshToken(User user) {
@@ -63,7 +65,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                     .findFirst();
 
             if(fromCookie.isPresent()) {
-                return fromCookie;
+                return fromCookie; //returns Refresh token from cookie.
             }
         }
         return Optional.empty();
@@ -76,23 +78,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                 () -> new BadCredentialsException("Refresh token could not be found")
         );
 
-        if (!jwtUtils.isRefreshToken(refreshToken)) throw new BadCredentialsException("Invalid refresh token");
-
-        String jti = jwtUtils.getJti(refreshToken);
-        UUID userId = UUID.fromString(jwtUtils.getUserId(refreshToken));
-        RefreshToken storedRefreshToken = getByJti(jti).orElseThrow(() -> new BadCredentialsException("Refresh token not found in DB"));
-
-        if (storedRefreshToken.isRevoked()){
-            throw new BadCredentialsException("Refresh token revoked");
-        }
-
-        if (storedRefreshToken.getExpiresAt().isBefore(Instant.now())){
-            throw new BadCredentialsException("Refresh token expired");
-        }
-
-        if(!storedRefreshToken.getUser().getId().equals(userId)){
-            throw new BadCredentialsException("Refresh token doesn't belong to this User");
-        }
+        RefreshToken storedRefreshToken = performValidation(refreshToken);
 
         //rotate the refresh token
         storedRefreshToken.setRevoked(true);
@@ -135,6 +121,16 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     }
 
     @Override
+    public void deleteExpiredAndRevokedRefreshToken(RefreshTokenRequest refreshTokenRequest, HttpServletRequest request){
+        String refreshToken = readRefreshTokenFromRequest(refreshTokenRequest, request).orElseThrow(() ->
+                new BadCredentialsException("Refresh token could not be found"));
+
+        RefreshToken storedRefreshToken = performValidation(refreshToken);
+
+        refreshTokenAsyncService.deleteExpiredAndRevokedTokensAsync(storedRefreshToken.getUser().getId());
+    }
+
+    @Override
     public Optional<RefreshToken> getById(String id) {
         return refreshTokenRepository.findById(UUID.fromString(id));
     }
@@ -147,5 +143,27 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     @Override
     public void saveRefreshToken(RefreshToken refreshToken) {
         refreshTokenRepository.save(refreshToken);
+    }
+
+    private RefreshToken performValidation(String refreshToken) {
+        if (!jwtUtils.isRefreshToken(refreshToken)) throw new BadCredentialsException("Invalid refresh token");
+
+        String jti = jwtUtils.getJti(refreshToken);
+        UUID userId = UUID.fromString(jwtUtils.getUserId(refreshToken));
+        RefreshToken storedRefreshToken = getByJti(jti).orElseThrow(() -> new BadCredentialsException("Refresh token not found in DB"));
+
+        if (storedRefreshToken.isRevoked()){
+            throw new BadCredentialsException("Refresh token revoked");
+        }
+
+        if (storedRefreshToken.getExpiresAt().isBefore(Instant.now())){
+            throw new BadCredentialsException("Refresh token expired");
+        }
+
+        if(!storedRefreshToken.getUser().getId().equals(userId)){
+            throw new BadCredentialsException("Refresh token doesn't belong to this User");
+        }
+
+        return storedRefreshToken;
     }
 }

@@ -1,13 +1,17 @@
 package com.sb.video.streaming.services.impl;
 
 import com.sb.video.streaming.dto.RegisterUserDTO;
+import com.sb.video.streaming.dto.UserDTO;
+import com.sb.video.streaming.dto.UserPage;
 import com.sb.video.streaming.exception.ResourceAlreadyExistsException;
+import com.sb.video.streaming.pagination.CursorPageRequest;
 import com.sb.video.streaming.repository.RefreshTokenRepository;
 import com.sb.video.streaming.services.UserService;
 import com.sb.video.streaming.services.VideoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -43,6 +47,16 @@ public class UserServiceImpl implements UserService {
     @Override
     public List<User> getAllUsers(){
         return userRepository.findAll();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserPage getUserPage(CursorPageRequest page) {
+        CursorPageRequest.Position after = page.after();
+        List<User> rows = userRepository.findUserPage(page.callerId(), after == null ? null : after.id(),
+                PageRequest.ofSize(page.size() + 1));
+        return page.toPage(rows, UserDTO::from,
+                user -> new CursorPageRequest.Position(null, user.getId()), UserPage::new);
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.sb.video.streaming.controller;
 import com.sb.video.streaming.model.request.RefreshTokenRequest;
 import com.sb.video.streaming.model.response.TokenResponse;
 import com.sb.video.streaming.services.RefreshTokenService;
+import com.sb.video.streaming.utils.JwtUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -12,16 +13,19 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
 @Tag(name = "Home APIs", description = "Signup & Login APIs")
+@RequestMapping("/refresh")
 public class RefreshController {
 
     private final RefreshTokenService refreshTokenService;
+    private final JwtUtils jwtUtils;
 
     @Operation(
             summary = "Refresh access and refresh tokens",
@@ -32,9 +36,15 @@ public class RefreshController {
             @ApiResponse(responseCode = "401", description = "Refresh token is missing, invalid, revoked, or expired"),
             @ApiResponse(responseCode = "500", description = "Failed to refresh tokens")
     })
-    @PostMapping(value = "/refresh")
+    @PostMapping
     public ResponseEntity<TokenResponse> renewRefreshAndAccessToken(@RequestBody(required = false) RefreshTokenRequest refreshTokenRequest, HttpServletRequest request, HttpServletResponse response) {
         TokenResponse tokenResponse = refreshTokenService.renewRefreshToken(refreshTokenRequest, request, response);
         return ResponseEntity.status(HttpStatus.OK).body(tokenResponse);
+    }
+
+    @DeleteMapping
+    public ResponseEntity<?> deleteExpiredAndRevokedRefreshToken(@RequestBody(required = false) RefreshTokenRequest refreshTokenRequest, HttpServletRequest request) {
+        refreshTokenService.deleteExpiredAndRevokedRefreshToken(refreshTokenRequest, request);
+        return ResponseEntity.ok("Successfully deleted expired and revoked refresh tokens");
     }
 }
