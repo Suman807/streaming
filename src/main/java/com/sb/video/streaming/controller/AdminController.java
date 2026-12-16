@@ -6,6 +6,9 @@ import com.sb.video.streaming.services.VideoService;
 import com.sb.video.streaming.dto.VideoResponseDTO;
 import com.sb.video.streaming.dto.UserDTO;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -116,25 +119,73 @@ public class AdminController {
         userService.deleteUser(UUID.fromString(userId));
         return ResponseEntity.status(HttpStatus.OK).body("Successfully deleted user");
     }
+
+    @Operation(
+            summary = "Get videos for a user",
+            description = "Retrieve videos uploaded by the user identified by the path UUID. Returns an empty list when no videos match."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successfully retrieved the user's videos",
+                    content = @Content(mediaType = "application/json",
+                            array = @ArraySchema(schema = @Schema(implementation = VideoResponseDTO.class)))),
+            @ApiResponse(responseCode = "401", description = "Authentication credentials are missing or invalid"),
+            @ApiResponse(responseCode = "403", description = "Administrator access is required"),
+            @ApiResponse(responseCode = "500", description = "Failed to retrieve the user's videos")
+    })
     @GetMapping("/users/{userId}/videos")
     public ResponseEntity<?> getVideosForUser(@PathVariable UUID userId) {
         return ResponseEntity.ok(videoService.getAllVideosbyUserId(userId)
                 .stream().map(VideoResponseDTO::from).toList());
     }
 
-    @Operation(summary = "Delete a video by ID")
+    @Operation(
+            summary = "Delete a video by ID",
+            description = "Delete the video identified by the path UUID."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Successfully deleted the video", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Authentication credentials are missing or invalid"),
+            @ApiResponse(responseCode = "403", description = "Administrator access is required"),
+            @ApiResponse(responseCode = "404", description = "Video not found"),
+            @ApiResponse(responseCode = "500", description = "Failed to delete the video")
+    })
     @DeleteMapping("/videos/{videoId}")
     public ResponseEntity<Void> deleteVideo(@PathVariable UUID videoId) {
         videoService.delete(videoId);
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(
+            summary = "Delete all videos for a user",
+            description = "Delete all videos uploaded by the user identified by the path UUID. Succeeds when no videos match."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successfully deleted the user's videos",
+                    content = @Content(mediaType = "text/plain",
+                            schema = @Schema(implementation = String.class, example = "Successfully deleted videos"))),
+            @ApiResponse(responseCode = "401", description = "Authentication credentials are missing or invalid"),
+            @ApiResponse(responseCode = "403", description = "Administrator access is required"),
+            @ApiResponse(responseCode = "500", description = "Failed to delete the user's videos")
+    })
     @DeleteMapping("/users/{userId}/videos")
     public ResponseEntity<?> deleteVideosForUser(@PathVariable UUID userId) {
         videoService.deleteByUser(userId);
         return ResponseEntity.ok("Successfully deleted videos");
     }
 
+    @Operation(
+            summary = "Delete a user and their videos",
+            description = "Delete the user identified by the path UUID, including their videos and refresh tokens."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successfully deleted the user",
+                    content = @Content(mediaType = "text/plain",
+                            schema = @Schema(implementation = String.class, example = "Successfully deleted user"))),
+            @ApiResponse(responseCode = "401", description = "Authentication credentials are missing or invalid"),
+            @ApiResponse(responseCode = "403", description = "Administrator access is required"),
+            @ApiResponse(responseCode = "404", description = "User not found"),
+            @ApiResponse(responseCode = "500", description = "Failed to delete the user")
+    })
     @DeleteMapping("/users/{userId}")
     public ResponseEntity<?> deleteUser(@PathVariable UUID userId) {
         userService.deleteUser(userId);
