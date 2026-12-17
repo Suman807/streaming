@@ -1,0 +1,25 @@
+server:
+  port: 8081
+
+spring:
+  datasource:
+    url: jdbc:postgresql://aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+    hikari:
+      pool-name: video-streaming-pool
+      maximum-pool-size: 10        # Start at 5-10; 10 covers remote DB latency nicely
+      minimum-idle: 10             # Fixed-size pool avoids connection creation spikes
+      connection-timeout: 10000    # Fail fast (10s) instead of hanging threads for 30s
+      idle-timeout: 600000         # 10 min (only active if minimum-idle < maximum-pool-size)
+      max-lifetime: 1500000        # 25 min (safe buffer below Supabase/cloud 30m timeouts)
+      keepalive-time: 300000       # 5 min ping to prevent cloud firewalls dropping idle links
+      leak-detection-threshold: 2000  # 2s warning in logs if any @Transactional holds a connection too long
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    # database-platform: org.hibernate.dialect.PostgreSQLDialect
+    open-in-view: false

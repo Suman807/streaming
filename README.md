@@ -6,7 +6,7 @@ A Spring Boot REST API for user accounts and video uploads. Users can register, 
 
 - Java 21, Spring Boot 3.5, Gradle
 - Spring Security with JWT access tokens and rotating refresh tokens
-- PostgreSQL (default profile) or in-memory H2 (`dev` profile)
+- PostgreSQL with HikariCP (`prod` profile) or in-memory H2 (`dev` and `test` profiles)
 - Cloudinary for video storage, with Resilience4j protection around uploads
 - Springdoc OpenAPI / Swagger UI, JUnit, JaCoCo, and SpotBugs
 
@@ -23,9 +23,11 @@ You need JDK 21 and a Cloudinary account. The Gradle wrapper is included, so a s
    CLOUDINARY_API_SECRET=your_api_secret
    JWT_COOKIE_SECURE=false
    JWT_COOKIE_DOMAIN=
+   jwt.AccessTokenExpiration=30000
+   jwt.RefreshTokenExpiration=3600000
    ```
 
-   The last two settings allow the refresh cookie to work with local HTTP on `localhost`. Keep real Cloudinary credentials out of Git. The `dev` profile uses in-memory H2 and a development-only JWT secret. It seeds a `USER` account (`testuser@example.com` / `Test@1234`), or you can register your own.
+   The cookie settings allow the refresh cookie to work with local HTTP on `localhost`. The token expiration values are in milliseconds. Keep real Cloudinary credentials out of Git. The `dev` profile uses in-memory H2 and a development-only JWT secret. It seeds a `USER` account (`testuser@example.com` / `Test@1234`), or you can register your own.
 
 2. Start the application from the repository root:
 
@@ -37,32 +39,61 @@ You need JDK 21 and a Cloudinary account. The Gradle wrapper is included, so a s
 
 3. Open [Swagger UI](http://localhost:8081/swagger-ui/index.html) or check [health](http://localhost:8081/health). The application listens on port `8081` with the `dev` profile.
 
-The default profile connects to the PostgreSQL endpoint in `application.yml`. It requires `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (at least 32 bytes for HS256), and the three `CLOUDINARY_*` values. Set these through the environment or the ignored `.env` file. Do not use the development JWT secret outside the `dev` profile.
+## Production profile
+
+Set `SPRING_PROFILES_ACTIVE=prod` in the deployment environment to load `application-prod.yml`. The `prod` profile listens on port `8081` and connects to the configured PostgreSQL endpoint. Supply `DB_USERNAME`, `DB_PASSWORD`, a production `JWT_SECRET` of at least 32 bytes for HS256, and `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
+
+HikariCP maintains a fixed pool of 10 connections per application instance. The connection acquisition timeout is 10 seconds, the maximum connection lifetime is 25 minutes, and idle connections are eligible for a keepalive check every 5 minutes. The 10-minute `idle-timeout` applies only if the minimum idle count is lower than the maximum pool size. Hikari logs a possible leak when a connection stays checked out for 2 seconds.
 
 ## Authentication and API
 
-All routes below use `http://localhost:8081`. Protected routes require `Authorization: Bearer <accessToken>`. Login returns an access token in its JSON response and sets an HTTP-only refresh-token cookie. Refresh uses that cookie and rotates it; logging out revokes it. A request body containing a refresh token is not sufficient for `/refresh`.
+The local base URL is `http://localhost:8081`. Send the access token as `Authorization: Bearer <accessToken>` on routes that require authentication. Path IDs are UUIDs.
 
-| Method | Route | Purpose | Access |
+### Registration and sessions
+
+| Method | Route | Access | Request and success response |
 | --- | --- | --- | --- |
-| `POST` | `/register` | Create a user account | Public |
-| `POST` | `/login` | Sign in | Public |
-| `POST` | `/refresh` | Rotate refresh token and get a new access token | Refresh cookie |
-| `POST` | `/logout` | Revoke refresh token and clear cookie | Bearer token |
-| `GET` | `/api/v1/videos` | List your videos | Signed-in user |
-| `POST` | `/api/v1/videos` | Upload a video with `file`, `title`, and `description` form fields | Signed-in user |
-| `DELETE` | `/api/v1/videos/{id}` | Delete your video | Owner |
-| `DELETE` | `/user` | Delete your account after password verification | `USER` role |
-| `DELETE` | `/user/videos/{videoId}` | Delete your video | `USER` role |
-| `PATCH` | `/user/password` | Change your password | `USER` role |
-| `PATCH` | `/user/username` | Change your username | `USER` role |
-| `GET` | `/admin` | List all videos | `ADMIN` role |
-| `GET` | `/admin/users` | List all users | `ADMIN` role |
-| `GET` | `/admin/users/videos` | List videos for a user | `ADMIN` role |
-| `DELETE` | `/admin/delete/videos` | Delete all videos for a user | `ADMIN` role |
-| `DELETE` | `/admin/delete/user` | Delete a user | `ADMIN` role |
+| `POST` | `/register` | Public | JSON `username`, `password`. Returns `201` with a plain-text confirmation. |
+| `POST` | `/login` | Public | JSON `username`, `password`. Returns `200` with the access token, user data, and a role-specific `redirectTo`. Sets the HTTP-only refresh cookie. |
+| `POST` | `/refresh` | Valid refresh cookie | Returns `200` with a new access token and rotates the refresh cookie. |
+| `DELETE` | `/refresh` | Valid refresh cookie | Returns `200` with a plain-text confirmation and starts asynchronous cleanup of the caller’s expired or revoked refresh tokens. |
+| `POST` | `/logout` | Bearer token | Revokes the refresh token if its cookie is supplied, clears the cookie, and returns `204`. |
 
-The admin routes that target a user (`/admin/users/videos`, `/admin/delete/videos`, and `/admin/delete/user`) currently expect the user's UUID as a raw string request body. Video uploads use `multipart/form-data`; the configured maximum file and request size is 100 MB. The API returns Cloudinary URLs in video metadata rather than serving video files itself. For full request and response schemas, see Swagger UI.
+Both refresh routes read the token from the configured cookie, named `refreshToken` by default. Registration and login require an email address as `username` and a password of at least nine characters containing a special character. The same password rule applies to `newPassword`.
+
+### Videos and account
+
+| Method | Route | Access | Request and success response |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/videos` | Bearer token | Returns `200` with the caller’s video metadata. Supports pagination. |
+| `POST` | `/api/v1/videos` | Bearer token | Multipart `file`, `title`, and `description`. Returns `200` with the saved video metadata. |
+| `DELETE` | `/api/v1/videos/{id}` | Bearer token and video ownership | Deletes the video and returns `204`. |
+| `DELETE` | `/user` | `USER` role | JSON `currentPassword`. Deletes the account, clears the refresh cookie, and returns `204`. |
+| `DELETE` | `/user/videos/{videoId}` | `USER` role and video ownership | Deletes the video and returns `204`. |
+| `PATCH` | `/user/password` | `USER` role | JSON `currentPassword`, `newPassword`. Updates the password, revokes refresh tokens, clears the refresh cookie, and returns `204`. |
+| `PATCH` | `/user/username` | `USER` role | JSON `username` containing an email address. Returns `204` and clears the refresh cookie. A changed username also revokes refresh tokens. |
+
+The configured upload limit is 100 MB for both the file and the multipart request. Video metadata includes a Cloudinary URL for playback. Uploads return `429` when the local rate limit is reached or `502` when the Cloudinary upload fails.
+
+### Administration
+
+All admin routes require a bearer token with the `ADMIN` role. For routes that take a UUID in the request body, send the UUID as raw text with `Content-Type: text/plain`.
+
+| Method | Route | Request and success response |
+| --- | --- | --- |
+| `GET` | `/admin` | Returns `200` with all video metadata. Supports pagination. |
+| `GET` | `/admin/users` | Returns `200` with registered users excluding the caller. Supports pagination. |
+| `GET` | `/admin/users/{userId}/videos` | Returns `200` with video metadata for the specified user. Supports pagination. |
+| `GET` | `/admin/users/videos` | Takes a user UUID in the body. Returns `200` with the user’s video metadata. |
+| `DELETE` | `/admin/videos/{videoId}` | Deletes one video and returns `204`. |
+| `DELETE` | `/admin/users/{userId}/videos` | Deletes the user’s videos and returns `200` with a plain-text confirmation. |
+| `DELETE` | `/admin/users/{userId}` | Deletes the user, their videos, and their refresh tokens. Returns `200` with a plain-text confirmation. |
+| `DELETE` | `/admin/delete/videos` | Takes a user UUID in the body. Deletes the user’s videos and returns `200` with a plain-text confirmation. |
+| `DELETE` | `/admin/delete/user` | Takes a user UUID in the body. Deletes the user, their videos, and their refresh tokens. Returns `200` with a plain-text confirmation. |
+
+### Pagination
+
+The list routes marked above return a JSON array when both pagination parameters are omitted. Supply `pageSize` (1–100) or `pageToken` to receive an object with `items` and `nextPageToken`. The page size defaults to 20 when only a token is supplied. Pass `nextPageToken` back as `pageToken` on the same list with the same caller and, where applicable, the same target user. A `null` token marks the last page. Invalid pagination inputs return `400`.
 
 ### Example requests
 
@@ -84,9 +115,23 @@ curl -X POST http://localhost:8081/api/v1/videos \
   -F 'description=My first upload'
 
 curl -b build/cookies.txt -c build/cookies.txt -X POST http://localhost:8081/refresh
+
+curl -H 'Authorization: Bearer YOUR_ACCESS_TOKEN' \
+  'http://localhost:8081/api/v1/videos?pageSize=20'
 ```
 
-Registration and login require an email address and a password of at least nine characters containing a special character.
+### Health and API documentation
+
+| Method | Route | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/health` | Public | Application health and component status. |
+| `GET` | `/health/db` | Public | Database health. |
+| `GET` | `/info` | Public | Application information from Actuator. |
+| `GET` | `/swagger-ui/index.html` | Public | Interactive API reference. `/swagger-ui.html` redirects here. |
+| `GET` | `/v3/api-docs` | Public | OpenAPI specification in JSON. |
+| `GET` | `/v3/api-docs/swagger-config` | Public | Swagger UI configuration. |
+| `GET` | `/v3/api-docs.yaml` | Bearer token | OpenAPI specification in YAML. |
+| `GET` | `/h2-console/` | Bearer token, `dev` profile only | H2 database console entry point. |
 
 ## Tests and checks
 
@@ -98,4 +143,21 @@ Run these with `./gradlew` on macOS/Linux or `.\gradlew.bat` on Windows:
 | `integrationTest` | Integration tests, after unit tests |
 | `check` | Tests, JaCoCo coverage checks, and SpotBugs |
 
-Integration tests use an in-memory H2 database. Gradle writes reports under `build/reports/`.
+The `test` profile uses in-memory H2. Supply the following test-only properties in the ignored `.env` file before running the full build. Use dummy credentials for the application startup test.
+
+```properties
+jwt.secret=test-only-secret-key-change-me-0123456789abcdef
+jwt.issuer=api.stream.test
+jwt.AccessTokenExpiration=30000
+jwt.RefreshTokenExpiration=3600000
+jwt.RefreshTokenCookieName=refreshToken
+jwt.CookieSecure=true
+jwt.CookieHttpOnly=true
+jwt.CookieSameSite=lax
+jwt.CookieDomain=.stream.test
+cloudinary.cloud_name=test
+cloudinary.api_key=test
+cloudinary.api_secret=test
+```
+
+Gradle writes reports under `build/reports/`.
