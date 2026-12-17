@@ -49,9 +49,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
         "jwt.secret=test-only-secret-key-change-me-0123456789abcdef",
-        "cloudinary.cloud_name=test", "cloudinary.api_key=test", "cloudinary.api_secret=test"
+        "cloudinary.cloud_name=test", "cloudinary.api_key=test", "cloudinary.api_secret=test",
+        "frontend.url=" + AuthControllerTest.FRONTEND_ORIGIN
 })
 class AuthControllerTest {
+    static final String FRONTEND_ORIGIN = "https://frontend.example.test";
+
     @Autowired MockMvc mvc;
     @Autowired AuthController controller;
     @MockitoBean AuthenticationManager authenticationManager;
@@ -78,7 +81,7 @@ class AuthControllerTest {
                 .andExpect(header().doesNotExist(HttpHeaders.LOCATION))
                 .andExpect(jsonPath("$.accessToken").value("access-token"))
                 .andExpect(jsonPath("$.refreshToken").doesNotExist())
-                .andExpect(jsonPath("$.redirectTo").value("http://localhost:5174/user"))
+                .andExpect(jsonPath("$.redirectTo").value(FRONTEND_ORIGIN + "/user"))
                 .andExpect(jsonPath("$.user.username").value("user@example.com"));
 
         verify(cookieService).attachRefreshCookie(any(HttpServletResponse.class), eq("refresh-token"), eq(3600));
@@ -98,7 +101,7 @@ class AuthControllerTest {
         var result = mvc.perform(post("/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"admin@example.com\",\"password\":\"Valid@1234\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.redirectTo").value("http://localhost:5174/admin"))
+                .andExpect(jsonPath("$.redirectTo").value(FRONTEND_ORIGIN + "/admin"))
                 .andReturn();
 
         org.junit.jupiter.api.Assertions.assertNull(result.getRequest().getSession(false));
@@ -107,11 +110,11 @@ class AuthControllerTest {
     @Test
     void frontendOriginCanPreflightLoginWithCredentials() throws Exception {
         mvc.perform(options("/login")
-                        .header(HttpHeaders.ORIGIN, "http://localhost:5174")
+                        .header(HttpHeaders.ORIGIN, FRONTEND_ORIGIN)
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type"))
                 .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5174"))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, FRONTEND_ORIGIN))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
     }
 

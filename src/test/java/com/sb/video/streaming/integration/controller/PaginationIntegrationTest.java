@@ -6,19 +6,24 @@ import com.sb.video.streaming.model.User;
 import com.sb.video.streaming.model.Video;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@TestPropertySource(properties = "jwt.RefreshTokenCookieName=streamingTestRefresh")
 class PaginationIntegrationTest extends IntegrationTestSupport {
     @Test
     void ownVideosKeepArrayCompatibilityAndPagePastADeletedCursorThroughUndatedUploads() throws Exception {
@@ -132,6 +137,47 @@ class PaginationIntegrationTest extends IntegrationTestSupport {
             String pageType = route.equals("/admin/users") ? "UserPage" : "VideoPage";
             assertEquals("#/components/schemas/" + pageType, schemas.get(1).required("$ref").asText(), route);
         }
+    }
+
+    @Test
+    void swaggerDocumentsTheRunningServerApiGroupsAndAuthentication() throws Exception {
+        JsonNode spec = json(mvc.perform(get("http://localhost:8081/v3/api-docs"))
+                .andExpect(status().isOk()).andReturn());
+        assertEquals("http://localhost:8081", spec.at("/servers/0/url").asText());
+
+        Set<String> tags = new HashSet<>();
+        spec.required("tags").forEach(tag -> tags.add(tag.required("name").asText()));
+        assertEquals(Set.of("Home APIs", "User APIs", "Video APIs", "Admin APIs"), tags);
+
+        JsonNode schemes = spec.at("/components/securitySchemes");
+        JsonNode bearer = schemes.required("bearerAuth");
+        assertEquals("http", bearer.required("type").asText());
+        assertEquals("bearer", bearer.required("scheme").asText());
+        assertEquals("JWT", bearer.required("bearerFormat").asText());
+        assertEquals(objectMapper.readTree("[{\"bearerAuth\":[]}]"), spec.required("security"));
+
+        JsonNode cookie = schemes.required("refreshCookieAuth");
+        assertEquals("apiKey", cookie.required("type").asText());
+        assertEquals("cookie", cookie.required("in").asText());
+        assertEquals("streamingTestRefresh", cookie.required("name").asText());
+
+        JsonNode paths = spec.required("paths");
+        JsonNode noSecurity = objectMapper.createArrayNode();
+        assertEquals(noSecurity, paths.required("/register").required("post").required("security"));
+        assertEquals(noSecurity, paths.required("/login").required("post").required("security"));
+        assertFalse(paths.required("/logout").required("post").has("security"));
+        assertFalse(paths.required("/admin").required("get").has("security"));
+        assertFalse(paths.required("/api/v1/videos").required("get").has("security"));
+
+        JsonNode refresh = paths.required("/refresh");
+        JsonNode cookieOnly = objectMapper.readTree("[{\"refreshCookieAuth\":[]}]");
+        assertEquals(cookieOnly, refresh.required("post").required("security"));
+        assertEquals(cookieOnly, refresh.required("delete").required("security"));
+        JsonNode cleanupResponses = refresh.at("/delete/responses");
+        assertTrue(cleanupResponses.has("401"));
+        assertTrue(cleanupResponses.has("500"));
+        assertEquals("Successfully deleted expired and revoked refresh tokens",
+                cleanupResponses.at("/200/content/text~1plain/examples/cleanupStarted/value").asText());
     }
 
     private Video upload(User owner, LocalDate date) {

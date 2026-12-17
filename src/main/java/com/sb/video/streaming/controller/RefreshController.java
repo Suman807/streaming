@@ -5,8 +5,12 @@ import com.sb.video.streaming.model.response.TokenResponse;
 import com.sb.video.streaming.services.RefreshTokenService;
 import com.sb.video.streaming.utils.JwtUtils;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -42,6 +46,20 @@ public class RefreshController {
         return ResponseEntity.status(HttpStatus.OK).body(tokenResponse);
     }
 
+    @Operation(
+            summary = "Clean up expired and revoked refresh tokens",
+            description = "Use a valid refresh token cookie to start asynchronous cleanup of the caller's expired or revoked refresh tokens."
+    )
+    @SecurityRequirements
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Refresh token cleanup started",
+                    content = @Content(mediaType = "text/plain",
+                            schema = @Schema(implementation = String.class),
+                            examples = @ExampleObject(name = "cleanupStarted",
+                                    value = "Successfully deleted expired and revoked refresh tokens"))),
+            @ApiResponse(responseCode = "401", description = "Refresh token is missing, invalid, revoked, or expired"),
+            @ApiResponse(responseCode = "500", description = "Failed to process the refresh token cleanup request")
+    })
     @DeleteMapping
     public ResponseEntity<?> deleteExpiredAndRevokedRefreshToken(@RequestBody(required = false) RefreshTokenRequest refreshTokenRequest, HttpServletRequest request) {
         refreshTokenService.deleteExpiredAndRevokedRefreshToken(refreshTokenRequest, request);
