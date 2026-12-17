@@ -35,7 +35,7 @@ You need JDK 21 and a Cloudinary account. The Gradle wrapper is included, so a s
 
    On macOS or Linux, use `./gradlew` in place of `.\gradlew.bat`.
 
-3. Open [Swagger UI](http://localhost:8081/swagger-ui/index.html) or check [health](http://localhost:8081/health). The application listens on port `8081`. The current OpenAPI server definition advertises `8080`; use `8081` when making local requests.
+3. Open [Swagger UI](http://localhost:8081/swagger-ui/index.html) or check [health](http://localhost:8081/health). The application listens on port `8081` with the `dev` profile.
 
 The default profile connects to the PostgreSQL endpoint in `application.yml`. It requires `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (at least 32 bytes for HS256), and the three `CLOUDINARY_*` values. Set these through the environment or the ignored `.env` file. Do not use the development JWT secret outside the `dev` profile.
 

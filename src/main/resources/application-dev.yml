@@ -26,7 +26,7 @@ jwt:
   CookieSecure: ${JWT_COOKIE_SECURE:true}
   CookieHttpOnly: ${JWT_COOKIE_HTTP_ONLY:true}
   CookieSameSite: ${JWT_COOKIE_SAME_SITE:lax}
-  CookieDomain: ${JWT_COOKIE_DOMAIN:localhost}
+  CookieDomain: ${JWT_COOKIE_DOMAIN:}
 
 cloudinary:
   cloud_name: ${CLOUDINARY_CLOUD_NAME}

@@ -5,6 +5,10 @@ import com.sb.video.streaming.model.Video;
 import com.sb.video.streaming.payload.CustomMessage;
 import com.sb.video.streaming.dto.VideoUploadDTO;
 import com.sb.video.streaming.dto.VideoResponseDTO;
+import com.sb.video.streaming.dto.VideoPage;
+import com.sb.video.streaming.pagination.CursorPageRequest;
+import com.sb.video.streaming.pagination.CursorPageRequest.Scope;
+import com.sb.video.streaming.pagination.PageParameters;
 import com.sb.video.streaming.services.UserService;
 import com.sb.video.streaming.services.VideoService;
 
@@ -17,6 +21,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -38,17 +43,25 @@ public class VideoController implements VideoBaseController{
 
     @Operation(
         summary = "Get own videos",
-        description = "Retrieve the signed-in user's uploaded videos and their metadata."
+        description = "Retrieve the signed-in user's uploaded videos and their metadata. Supply pageSize or pageToken to receive a paginated response."
     )
     @ApiResponses(
         value = {
-            @ApiResponse(responseCode = "200", description = "Successfully retrieved the user's videos"),
+            @ApiResponse(responseCode = "200", description = "Successfully retrieved the user's videos",
+                content = @Content(mediaType = "application/json",
+                        schema = @Schema(oneOf = {VideoResponseDTO[].class, VideoPage.class}))),
+            @ApiResponse(responseCode = "400", description = "Invalid pageSize or pageToken"),
             @ApiResponse(responseCode = "401", description = "Unauthorized - authentication credentials are missing or invalid"),
             @ApiResponse(responseCode = "500", description = "Failed to retrieve the user's videos")
         }
     )
     @GetMapping
-    public ResponseEntity<?> getVideosOfUser(@AuthenticationPrincipal(errorOnInvalidType = true) User user){
+    public ResponseEntity<?> getVideosOfUser(@AuthenticationPrincipal(errorOnInvalidType = true) User user,
+                                             @ParameterObject @ModelAttribute PageParameters parameters) {
+        if (parameters.requested()) {
+            return ResponseEntity.ok(videoService.getVideoPage(
+                    CursorPageRequest.from(parameters, Scope.OWN_VIDEOS, user.getId(), user.getId())));
+        }
         return ResponseEntity.status(HttpStatus.OK).body(
                 videoService.getByUser(user).stream().map(VideoResponseDTO::from).toList());
     }

@@ -1,6 +1,8 @@
 package com.sb.video.streaming.services;
 
+import com.sb.video.streaming.dto.VideoPage;
 import com.sb.video.streaming.model.User;
+import com.sb.video.streaming.pagination.CursorPageRequest;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.sb.video.streaming.model.Video;
@@ -28,6 +30,8 @@ public interface VideoService {
 
     //get All video
     List<Video> getAllVideos();
+
+    VideoPage getVideoPage(CursorPageRequest page);
 
     //delete the video by Id
     void delete(UUID videoId);

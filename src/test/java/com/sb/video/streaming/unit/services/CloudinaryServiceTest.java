@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -28,19 +29,19 @@ class CloudinaryServiceTest {
     @InjectMocks CloudinaryServiceImpl service;
 
     @Test
-    void uploadsVideoAndMapsCloudinaryFields() throws Exception {
+    void uploadsVideoWhenSynchronousResponseHasNoStatus() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "clip.mp4", "video/mp4", new byte[]{1, 2});
         when(cloudinary.uploader()).thenReturn(uploader);
         when(uploader.upload(eq(new byte[]{1, 2}), any(Map.class))).thenReturn(Map.of(
                 "secure_url", "https://example.com/clip.mp4", "public_id", "videos/clip",
-                "asset_id", "asset-1", "status", "ok"));
+                "asset_id", "asset-1"));
 
         CloudinaryResponse result = service.uploadVideo(file);
 
         assertEquals("https://example.com/clip.mp4", result.secureUrl());
         assertEquals("videos/clip", result.publicId());
         assertEquals("asset-1", result.assetId());
-        assertEquals("ok", result.status());
+        verify(uploader).upload(eq(new byte[]{1, 2}), any(Map.class));
     }
 
     @Test
@@ -51,6 +52,7 @@ class CloudinaryServiceTest {
 
         IOException error = assertThrows(IOException.class, () -> service.uploadVideo(file));
         assertEquals("Cloudinary video upload failed", error.getMessage());
+        verify(uploader).upload(any(), any(Map.class));
     }
 
     @Test

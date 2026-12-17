@@ -27,4 +27,7 @@ public interface RefreshTokenService {
 
     //save in DB
     void saveRefreshToken(RefreshToken refreshToken);
+
+    //delete the Expired and Revoked refresh token
+    void deleteExpiredAndRevokedRefreshToken(RefreshTokenRequest refreshTokenRequest, HttpServletRequest request);
 }

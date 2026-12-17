@@ -40,11 +40,10 @@ management:
     health:
       show-details: always
 
-files:
-  video: videos/
+folder: videos
 
 frontend:
-  url: http://localhost:5174
+  url: https://localhost:5174
 
 cloudinary:
   cloud_name: ${CLOUDINARY_CLOUD_NAME}
@@ -73,12 +72,6 @@ resilience4j:
         wait-duration-in-open-state: 20s # Wait 20 seconds before trying to recover (transition to HALF_OPEN)
         permitted-number-of-calls-in-half-open-state: 3 # Allow 3 test calls in HALF_OPEN state to check if service recovered
 
-  retry: # Auto-retry logic for transient failures
-    instances:
-      cloudinaryRetry: # Retry configuration for Cloudinary API
-        max-attempts: 3 # Retry failed requests up to 3 times total
-        wait-duration: 2s # Wait 2 seconds between retry attempts (exponential backoff recommended in production)
-
   bulkhead: # Thread pool isolation to prevent cascading failures
     instances:
       cloudinaryBulkhead: # Bulkhead protecting Cloudinary thread pool
@@ -91,8 +84,3 @@ resilience4j:
         timeout-duration: 5s # Wait up to 5 seconds to acquire permission to call Cloudinary API
         limit-refresh-period: 4s # Refill rate limiter tokens every 4 seconds
         limit-for-period: 10 # Allow max 10 calls to Cloudinary API per refresh
-
-
-
-      
-      

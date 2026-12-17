@@ -1,9 +1,12 @@
 package com.sb.video.streaming.services.impl;
 
+import com.sb.video.streaming.dto.VideoPage;
+import com.sb.video.streaming.dto.VideoResponseDTO;
 import com.sb.video.streaming.model.CloudinaryAsset;
 import com.sb.video.streaming.model.User;
 import com.sb.video.streaming.model.Video;
 import com.sb.video.streaming.model.response.CloudinaryResponse;
+import com.sb.video.streaming.pagination.CursorPageRequest;
 import com.sb.video.streaming.repository.VideoRepository;
 import com.sb.video.streaming.services.CloudinaryAsyncService;
 import com.sb.video.streaming.services.CloudinaryService;
@@ -13,6 +16,7 @@ import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import com.sb.video.streaming.exception.VideoUploadException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -88,17 +92,21 @@ public class VideoServiceImpl implements VideoService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public VideoPage getVideoPage(CursorPageRequest page) {
+        CursorPageRequest.Position after = page.after();
+        List<Video> rows = videoRepository.findVideoPage(page.targetUserId(),
+                after == null ? null : after.date(), after == null ? null : after.id(),
+                PageRequest.ofSize(page.size() + 1));
+        return page.toPage(rows, VideoResponseDTO::from,
+                video -> new CursorPageRequest.Position(video.getUploadDate(), video.getId()), VideoPage::new);
+    }
+
+    @Override
+    @Transactional
     public void delete(UUID videoId) {
-        try {
-            videoRepository.deleteById(videoId);
-        }
-        catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Invalid video id");
-        }
-        catch (Exception ex) {
-            log.error("Video could not be deleted", ex);
-            throw ex;
-        }
+        deleteVideo(videoRepository.findById(videoId)
+                .orElseThrow(() -> new NoSuchElementException("Video not found")));
     }
 
     @Override
@@ -110,6 +118,10 @@ public class VideoServiceImpl implements VideoService {
             throw new AccessDeniedException("Video does not belong to this user");
         }
 
+        deleteVideo(video);
+    }
+
+    private void deleteVideo(Video video) {
         String publicId = video.getCloudinary() == null ? null : video.getCloudinary().getPublicId();
         videoRepository.delete(video);
         if (StringUtils.hasText(publicId)) {

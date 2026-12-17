@@ -66,7 +66,7 @@ class VideoServiceTest {
         User user = saveUser("upload");
         MockMultipartFile file = new MockMultipartFile("file", "clip.mp4", "video/mp4", new byte[]{1});
         when(cloudinaryService.uploadVideo(file)).thenReturn(new CloudinaryResponse(
-                "https://example.com/clip.mp4", "videos/clip", "asset-1", "ok"));
+                "https://example.com/clip.mp4", "videos/clip", "asset-1"));
 
         Video saved = videoService.save(Video.builder().title("clip").user(user).build(), file);
 
@@ -80,7 +80,7 @@ class VideoServiceTest {
         User user = saveUser("bad-upload");
         MockMultipartFile file = new MockMultipartFile("file", "clip.mp4", "video/mp4", new byte[]{1});
         long before = videoRepository.count();
-        when(cloudinaryService.uploadVideo(file)).thenReturn(new CloudinaryResponse("", "id", "asset", "ok"));
+        when(cloudinaryService.uploadVideo(file)).thenReturn(new CloudinaryResponse("", "id", "asset"));
 
         assertThrows(VideoUploadException.class,
                 () -> videoService.save(Video.builder().title("clip").user(user).build(), file));

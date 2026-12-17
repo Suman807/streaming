@@ -28,7 +28,7 @@ class VideoIntegrationTest extends IntegrationTestSupport {
         createVideo(other, "other-public-id");
         String access = accessToken(user);
         when(cloudinaryService.uploadVideo(any())).thenReturn(
-                new CloudinaryResponse("https://example.com/video.mp4", "uploaded-public-id", "asset-1", "ok"));
+                new CloudinaryResponse("https://example.com/video.mp4", "uploaded-public-id", "asset-1"));
         MockMultipartFile file = new MockMultipartFile("file", "clip.mp4", "video/mp4", new byte[]{1, 2, 3});
 
         mvc.perform(multipart("/api/v1/videos").file(file).param("title", "Uploaded clip")
