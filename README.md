@@ -6,7 +6,7 @@ A Spring Boot REST API for user accounts and video uploads. Users can register, 
 
 - Java 21, Spring Boot 3.5, Gradle
 - Spring Security with JWT access tokens and rotating refresh tokens
-- PostgreSQL (default profile) or in-memory H2 (`dev` profile)
+- PostgreSQL with HikariCP (`prod` profile) or in-memory H2 (`dev` and `test` profiles)
 - Cloudinary for video storage, with Resilience4j protection around uploads
 - Springdoc OpenAPI / Swagger UI, JUnit, JaCoCo, and SpotBugs
 
@@ -23,9 +23,11 @@ You need JDK 21 and a Cloudinary account. The Gradle wrapper is included, so a s
    CLOUDINARY_API_SECRET=your_api_secret
    JWT_COOKIE_SECURE=false
    JWT_COOKIE_DOMAIN=
+   jwt.AccessTokenExpiration=30000
+   jwt.RefreshTokenExpiration=3600000
    ```
 
-   The last two settings allow the refresh cookie to work with local HTTP on `localhost`. Keep real Cloudinary credentials out of Git. The `dev` profile uses in-memory H2 and a development-only JWT secret. It seeds a `USER` account (`testuser@example.com` / `Test@1234`), or you can register your own.
+   The cookie settings allow the refresh cookie to work with local HTTP on `localhost`. The token expiration values are in milliseconds. Keep real Cloudinary credentials out of Git. The `dev` profile uses in-memory H2 and a development-only JWT secret. It seeds a `USER` account (`testuser@example.com` / `Test@1234`), or you can register your own.
 
 2. Start the application from the repository root:
 
@@ -37,7 +39,11 @@ You need JDK 21 and a Cloudinary account. The Gradle wrapper is included, so a s
 
 3. Open [Swagger UI](http://localhost:8081/swagger-ui/index.html) or check [health](http://localhost:8081/health). The application listens on port `8081` with the `dev` profile.
 
-The default profile connects to the PostgreSQL endpoint in `application.yml`. It requires `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (at least 32 bytes for HS256), and the three `CLOUDINARY_*` values. Set these through the environment or the ignored `.env` file. Do not use the development JWT secret outside the `dev` profile.
+## Production profile
+
+Set `SPRING_PROFILES_ACTIVE=prod` in the deployment environment to load `application-prod.yml`. The `prod` profile listens on port `8081` and connects to the configured PostgreSQL endpoint. Supply `DB_USERNAME`, `DB_PASSWORD`, a production `JWT_SECRET` of at least 32 bytes for HS256, and `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
+
+HikariCP maintains a fixed pool of 10 connections per application instance. The connection acquisition timeout is 10 seconds, the maximum connection lifetime is 25 minutes, and idle connections are eligible for a keepalive check every 5 minutes. The 10-minute `idle-timeout` applies only if the minimum idle count is lower than the maximum pool size. Hikari logs a possible leak when a connection stays checked out for 2 seconds.
 
 ## Authentication and API
 
@@ -98,4 +104,21 @@ Run these with `./gradlew` on macOS/Linux or `.\gradlew.bat` on Windows:
 | `integrationTest` | Integration tests, after unit tests |
 | `check` | Tests, JaCoCo coverage checks, and SpotBugs |
 
-Integration tests use an in-memory H2 database. Gradle writes reports under `build/reports/`.
+The `test` profile uses in-memory H2. Supply the following test-only properties in the ignored `.env` file before running the full build. Use dummy credentials for the application startup test.
+
+```properties
+jwt.secret=test-only-secret-key-change-me-0123456789abcdef
+jwt.issuer=api.stream.test
+jwt.AccessTokenExpiration=30000
+jwt.RefreshTokenExpiration=3600000
+jwt.RefreshTokenCookieName=refreshToken
+jwt.CookieSecure=true
+jwt.CookieHttpOnly=true
+jwt.CookieSameSite=lax
+jwt.CookieDomain=.stream.test
+cloudinary.cloud_name=test
+cloudinary.api_key=test
+cloudinary.api_secret=test
+```
+
+Gradle writes reports under `build/reports/`.

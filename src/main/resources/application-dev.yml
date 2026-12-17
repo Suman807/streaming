@@ -19,6 +19,8 @@ spring:
       enabled: true
       path: /h2-console
 
+folder: test
+
 jwt:
   secret: dev-only-secret-key-change-me-0123456789abcdef # dev only, must be >= 32 chars
   issuer: ${JWT_ISSUER:api.stream-dev.com}
@@ -28,7 +30,3 @@ jwt:
   CookieSameSite: ${JWT_COOKIE_SAME_SITE:lax}
   CookieDomain: ${JWT_COOKIE_DOMAIN:}
 
-cloudinary:
-  cloud_name: ${CLOUDINARY_CLOUD_NAME}
-  api_key: ${CLOUDINARY_API_KEY}
-  api_secret: ${CLOUDINARY_API_SECRET}
