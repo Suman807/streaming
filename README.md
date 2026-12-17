@@ -47,28 +47,53 @@ HikariCP maintains a fixed pool of 10 connections per application instance. The 
 
 ## Authentication and API
 
-All routes below use `http://localhost:8081`. Protected routes require `Authorization: Bearer <accessToken>`. Login returns an access token in its JSON response and sets an HTTP-only refresh-token cookie. Refresh uses that cookie and rotates it; logging out revokes it. A request body containing a refresh token is not sufficient for `/refresh`.
+The local base URL is `http://localhost:8081`. Send the access token as `Authorization: Bearer <accessToken>` on routes that require authentication. Path IDs are UUIDs.
 
-| Method | Route | Purpose | Access |
+### Registration and sessions
+
+| Method | Route | Access | Request and success response |
 | --- | --- | --- | --- |
-| `POST` | `/register` | Create a user account | Public |
-| `POST` | `/login` | Sign in | Public |
-| `POST` | `/refresh` | Rotate refresh token and get a new access token | Refresh cookie |
-| `POST` | `/logout` | Revoke refresh token and clear cookie | Bearer token |
-| `GET` | `/api/v1/videos` | List your videos | Signed-in user |
-| `POST` | `/api/v1/videos` | Upload a video with `file`, `title`, and `description` form fields | Signed-in user |
-| `DELETE` | `/api/v1/videos/{id}` | Delete your video | Owner |
-| `DELETE` | `/user` | Delete your account after password verification | `USER` role |
-| `DELETE` | `/user/videos/{videoId}` | Delete your video | `USER` role |
-| `PATCH` | `/user/password` | Change your password | `USER` role |
-| `PATCH` | `/user/username` | Change your username | `USER` role |
-| `GET` | `/admin` | List all videos | `ADMIN` role |
-| `GET` | `/admin/users` | List all users | `ADMIN` role |
-| `GET` | `/admin/users/videos` | List videos for a user | `ADMIN` role |
-| `DELETE` | `/admin/delete/videos` | Delete all videos for a user | `ADMIN` role |
-| `DELETE` | `/admin/delete/user` | Delete a user | `ADMIN` role |
+| `POST` | `/register` | Public | JSON `username`, `password`. Returns `201` with a plain-text confirmation. |
+| `POST` | `/login` | Public | JSON `username`, `password`. Returns `200` with the access token, user data, and a role-specific `redirectTo`. Sets the HTTP-only refresh cookie. |
+| `POST` | `/refresh` | Valid refresh cookie | Returns `200` with a new access token and rotates the refresh cookie. |
+| `DELETE` | `/refresh` | Valid refresh cookie | Returns `200` with a plain-text confirmation and starts asynchronous cleanup of the caller’s expired or revoked refresh tokens. |
+| `POST` | `/logout` | Bearer token | Revokes the refresh token if its cookie is supplied, clears the cookie, and returns `204`. |
 
-The admin routes that target a user (`/admin/users/videos`, `/admin/delete/videos`, and `/admin/delete/user`) currently expect the user's UUID as a raw string request body. Video uploads use `multipart/form-data`; the configured maximum file and request size is 100 MB. The API returns Cloudinary URLs in video metadata rather than serving video files itself. For full request and response schemas, see Swagger UI.
+Both refresh routes read the token from the configured cookie, named `refreshToken` by default. Registration and login require an email address as `username` and a password of at least nine characters containing a special character. The same password rule applies to `newPassword`.
+
+### Videos and account
+
+| Method | Route | Access | Request and success response |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/videos` | Bearer token | Returns `200` with the caller’s video metadata. Supports pagination. |
+| `POST` | `/api/v1/videos` | Bearer token | Multipart `file`, `title`, and `description`. Returns `200` with the saved video metadata. |
+| `DELETE` | `/api/v1/videos/{id}` | Bearer token and video ownership | Deletes the video and returns `204`. |
+| `DELETE` | `/user` | `USER` role | JSON `currentPassword`. Deletes the account, clears the refresh cookie, and returns `204`. |
+| `DELETE` | `/user/videos/{videoId}` | `USER` role and video ownership | Deletes the video and returns `204`. |
+| `PATCH` | `/user/password` | `USER` role | JSON `currentPassword`, `newPassword`. Updates the password, revokes refresh tokens, clears the refresh cookie, and returns `204`. |
+| `PATCH` | `/user/username` | `USER` role | JSON `username` containing an email address. Returns `204` and clears the refresh cookie. A changed username also revokes refresh tokens. |
+
+The configured upload limit is 100 MB for both the file and the multipart request. Video metadata includes a Cloudinary URL for playback. Uploads return `429` when the local rate limit is reached or `502` when the Cloudinary upload fails.
+
+### Administration
+
+All admin routes require a bearer token with the `ADMIN` role. For routes that take a UUID in the request body, send the UUID as raw text with `Content-Type: text/plain`.
+
+| Method | Route | Request and success response |
+| --- | --- | --- |
+| `GET` | `/admin` | Returns `200` with all video metadata. Supports pagination. |
+| `GET` | `/admin/users` | Returns `200` with registered users excluding the caller. Supports pagination. |
+| `GET` | `/admin/users/{userId}/videos` | Returns `200` with video metadata for the specified user. Supports pagination. |
+| `GET` | `/admin/users/videos` | Takes a user UUID in the body. Returns `200` with the user’s video metadata. |
+| `DELETE` | `/admin/videos/{videoId}` | Deletes one video and returns `204`. |
+| `DELETE` | `/admin/users/{userId}/videos` | Deletes the user’s videos and returns `200` with a plain-text confirmation. |
+| `DELETE` | `/admin/users/{userId}` | Deletes the user, their videos, and their refresh tokens. Returns `200` with a plain-text confirmation. |
+| `DELETE` | `/admin/delete/videos` | Takes a user UUID in the body. Deletes the user’s videos and returns `200` with a plain-text confirmation. |
+| `DELETE` | `/admin/delete/user` | Takes a user UUID in the body. Deletes the user, their videos, and their refresh tokens. Returns `200` with a plain-text confirmation. |
+
+### Pagination
+
+The list routes marked above return a JSON array when both pagination parameters are omitted. Supply `pageSize` (1–100) or `pageToken` to receive an object with `items` and `nextPageToken`. The page size defaults to 20 when only a token is supplied. Pass `nextPageToken` back as `pageToken` on the same list with the same caller and, where applicable, the same target user. A `null` token marks the last page. Invalid pagination inputs return `400`.
 
 ### Example requests
 
@@ -90,9 +115,23 @@ curl -X POST http://localhost:8081/api/v1/videos \
   -F 'description=My first upload'
 
 curl -b build/cookies.txt -c build/cookies.txt -X POST http://localhost:8081/refresh
+
+curl -H 'Authorization: Bearer YOUR_ACCESS_TOKEN' \
+  'http://localhost:8081/api/v1/videos?pageSize=20'
 ```
 
-Registration and login require an email address and a password of at least nine characters containing a special character.
+### Health and API documentation
+
+| Method | Route | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/health` | Public | Application health and component status. |
+| `GET` | `/health/db` | Public | Database health. |
+| `GET` | `/info` | Public | Application information from Actuator. |
+| `GET` | `/swagger-ui/index.html` | Public | Interactive API reference. `/swagger-ui.html` redirects here. |
+| `GET` | `/v3/api-docs` | Public | OpenAPI specification in JSON. |
+| `GET` | `/v3/api-docs/swagger-config` | Public | Swagger UI configuration. |
+| `GET` | `/v3/api-docs.yaml` | Bearer token | OpenAPI specification in YAML. |
+| `GET` | `/h2-console/` | Bearer token, `dev` profile only | H2 database console entry point. |
 
 ## Tests and checks
 
